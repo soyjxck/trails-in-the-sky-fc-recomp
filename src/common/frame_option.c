@@ -80,10 +80,10 @@ chosen:
 /* Where a label is handed to the game: guest memory of the host's. The game
  * copies it out at once (into the line it draws), so one will do. */
 #if defined(HLE_WITH_D3D9)
-uint32_t hle_guest_alloc(uint32_t n);
+#include "win32hle.h"
 static uint32_t label_at(void) {
     static uint32_t va;
-    if (!va) va = hle_guest_alloc(32);
+    if (!va) va = hle_va(hle_heap_alloc(32, 1));
     return va;
 }
 #else

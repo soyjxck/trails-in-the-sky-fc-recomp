@@ -39,6 +39,8 @@
 #include "pe_loader.h"
 #include "host.h"
 #include "mods.h"
+
+void eh32_standalone_init(void);              /* pcrecomp runtime/native32/eh32.c, EH32_STANDALONE */
 #include <strings.h>
 
 #define FC_GAME_EXE "ed6_win_DX9.exe"
@@ -766,7 +768,7 @@ static void on_frame(unsigned frame) {
 static void on_fault(int sig, siginfo_t* info, void* context) {
     void* frames[24];
     (void)context;
-    uintptr_t base = (uintptr_t)hle_g2h(0x10000) - 0x10000, at = (uintptr_t)info->si_addr;
+    uintptr_t base = (uintptr_t)hle_ptr(0x10000) - 0x10000, at = (uintptr_t)info->si_addr;
     fprintf(stderr, "\n[fault] signal %d at address %p", sig, info->si_addr);
     if (at >= base && at - base <= 0xFFFFFFFFu) fprintf(stderr, " (the guest's 0x%08X)", (uint32_t)(at - base));
     fprintf(stderr, ", in or under sub_%08X\n", g_cur_func);
@@ -1124,6 +1126,7 @@ int main(int argc, char** argv) {
     mkdir(saves, 0755);
     fc_set_saves_folder(saves);
     win32hle_register(fc_win32_wide);       /* first: this game's own answers win */
+    eh32_standalone_init();                 /* the guest's C++ catch blocks, through pcrecomp's eh32 */
     recomp_host_init();
     pe_image img;
     if (recomp_pe_map(exe, &img) != 0) { fprintf(stderr, "cannot map %s\n", exe); return 1; }

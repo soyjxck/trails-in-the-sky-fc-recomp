@@ -31,7 +31,7 @@
 /* ---- strings ----------------------------------------------------------- */
 
 static uint32_t wlen(uint32_t wva) {
-    const uint16_t* w = (const uint16_t*)G2H(wva);
+    const uint16_t* w = (const uint16_t*)hle_ptr(wva);
     uint32_t n = 0;
     while (w[n]) n++;
     return n;
@@ -39,9 +39,9 @@ static uint32_t wlen(uint32_t wva) {
 
 /* A narrow copy, in guest memory, of a wide guest string. */
 static uint32_t narrow_dup(uint32_t wva) {
-    uint32_t n = wlen(wva), va = hle_guest_alloc(n + 1);
-    const uint16_t* w = (const uint16_t*)G2H(wva);
-    char* a = (char*)G2H(va);
+    uint32_t n = wlen(wva), va = hle_va(hle_heap_alloc(n + 1, 1));
+    const uint16_t* w = (const uint16_t*)hle_ptr(wva);
+    char* a = (char*)hle_ptr(va);
     for (uint32_t i = 0; i < n; i++) a[i] = w[i] < 256 ? (char)w[i] : '?';
     a[n] = 0;
     return va;
@@ -49,7 +49,7 @@ static uint32_t narrow_dup(uint32_t wva) {
 
 /* A narrow guest string into a wide guest buffer of `cap` code units. */
 static uint32_t widen_into(uint32_t wva, const char* a, uint32_t cap) {
-    uint16_t* w = (uint16_t*)G2H(wva);
+    uint16_t* w = (uint16_t*)hle_ptr(wva);
     uint32_t n = 0;
     if (!cap) return 0;
     while (a[n] && n + 1 < cap) { w[n] = (uint8_t)a[n]; n++; }
@@ -58,7 +58,7 @@ static uint32_t widen_into(uint32_t wva, const char* a, uint32_t cap) {
 }
 
 static uint32_t wide_dup(const char* a) {
-    uint32_t n = (uint32_t)strlen(a), va = hle_guest_alloc(2 * (n + 1));
+    uint32_t n = (uint32_t)strlen(a), va = hle_va(hle_heap_alloc(2 * (n + 1), 1));
     widen_into(va, a, n + 1);
     return va;
 }
@@ -86,17 +86,17 @@ static void forward(const char* narrow, unsigned mask) {
         n++;
     }
     tail(narrow);
-    while (n) hle_guest_free(tmp[--n]);
+    while (n) hle_heap_free(hle_ptr(tmp[--n]));
 }
 
 /* The same for a call that fills a wide buffer: argument `out` is the buffer,
  * `cap` its size in characters, and the narrow call's result is the length. */
 static void forward_out(const char* narrow, unsigned mask, int out, uint32_t cap) {
-    uint32_t wbuf = A32(out), tmp = hle_guest_alloc(cap + 1);
+    uint32_t wbuf = A32(out), tmp = hle_va(hle_heap_alloc(cap + 1, 1));
     SETARG(out, tmp);
     forward(narrow, mask);
-    if (wbuf >= 0x10000u) widen_into(wbuf, (const char*)G2H(tmp), cap);
-    hle_guest_free(tmp);
+    if (wbuf >= 0x10000u) widen_into(wbuf, (const char*)hle_ptr(tmp), cap);
+    hle_heap_free(hle_ptr(tmp));
 }
 
 /* Drop the last `drop` of `argc` stdcall arguments and run a shim that takes
@@ -152,21 +152,21 @@ static void w_LoadLibraryExW(void) {
     uint32_t tmp = A32(0) >= 0x10000u ? narrow_dup(A32(0)) : 0;
     if (tmp) SETARG(0, tmp);
     forward_fewer("LoadLibraryA", 3, 2);
-    if (tmp) hle_guest_free(tmp);
+    if (tmp) hle_heap_free(hle_ptr(tmp));
 }
 
 /* RegisterClassW: the class structure is the narrow one with two wide
  * strings in it (menu name at +32, class name at +36). */
 static void w_RegisterClassW(void) {
-    uint32_t wc = A32(0), copy = hle_guest_alloc(40), menu = 0, cls = 0;
-    memcpy(G2H(copy), G2H(wc), 40);
+    uint32_t wc = A32(0), copy = hle_va(hle_heap_alloc(40, 1)), menu = 0, cls = 0;
+    memcpy(hle_ptr(copy), hle_ptr(wc), 40);
     if (MEM32(wc + 32) >= 0x10000u) MEM32(copy + 32) = menu = narrow_dup(MEM32(wc + 32));
     if (MEM32(wc + 36) >= 0x10000u) MEM32(copy + 36) = cls = narrow_dup(MEM32(wc + 36));
     SETARG(0, copy);
     tail("RegisterClassA");
     /* the class name stays allocated: the window manager keeps the pointer */
-    if (menu) hle_guest_free(menu);
-    hle_guest_free(copy);
+    if (menu) hle_heap_free(hle_ptr(menu));
+    hle_heap_free(hle_ptr(copy));
     (void)cls;
 }
 
@@ -181,20 +181,20 @@ static void w_GetCommandLineW(void) {
         MEM32(g_esp) = 0;
         tail("GetCommandLineA");
         g_esp = esp;
-        g_cmdline_w = wide_dup((const char*)G2H(g_eax));
+        g_cmdline_w = wide_dup((const char*)hle_ptr(g_eax));
     }
     RET(g_cmdline_w, 0);
 }
 
 static void w_GetStartupInfoW(void) {
     uint32_t si = A32(0);
-    if (si) { memset(G2H(si), 0, 68); MEM32(si) = 68; }
+    if (si) { memset(hle_ptr(si), 0, 68); MEM32(si) = 68; }
     RETV(1);
 }
 
 /* An empty environment block: two wide NULs. */
-static void w_GetEnvironmentStringsW(void) { RET(hle_guest_alloc(4), 0); }
-static void w_FreeEnvironmentStringsW(void) { hle_guest_free(A32(0)); RET(1, 1); }
+static void w_GetEnvironmentStringsW(void) { RET(hle_va(hle_heap_alloc(4, 1)), 0); }
+static void w_FreeEnvironmentStringsW(void) { hle_heap_free(hle_ptr(A32(0))); RET(1, 1); }
 static void w_SetEnvironmentVariableW(void) { RET(1, 2); }
 
 static void w_InitializeCriticalSectionAndSpinCount(void) {
@@ -224,7 +224,7 @@ static void w_GetVersionExW(void) {
     uint32_t v = A32(0);
     if (!v || MEM32(v) < 276) RET(0, 1);
     uint32_t size = MEM32(v);
-    memset(G2H(v), 0, size);
+    memset(hle_ptr(v), 0, size);
     MEM32(v) = size;
     MEM32(v + 4) = 10, MEM32(v + 8) = 0, MEM32(v + 12) = 19045, MEM32(v + 16) = 2;   /* VER_PLATFORM_WIN32_NT */
     RET(1, 1);
@@ -244,7 +244,7 @@ static void w_SystemTimeToTzSpecificLocalTime(void) {
 /* SetFilePointerEx(h, i64 distance, out i64*, method) on SetFilePointer(h, lo, &hi, method). */
 static void w_SetFilePointerEx(void) {
     uint32_t h = A32(0), lo = A32(1), hi = A32(2), out = A32(3), method = A32(4);
-    uint32_t ret = MEM32(g_esp), hi_slot = hle_guest_alloc(4);
+    uint32_t ret = MEM32(g_esp), hi_slot = hle_va(hle_heap_alloc(4, 1));
     MEM32(hi_slot) = hi;
     g_esp += 4;                                   /* five slots become four */
     MEM32(g_esp) = ret;
@@ -252,7 +252,7 @@ static void w_SetFilePointerEx(void) {
     tail("SetFilePointer");
     int failed = g_eax == 0xFFFFFFFFu && hle_get_last_error() != 0;
     if (!failed && out) { MEM32(out) = g_eax; MEM32(out + 4) = MEM32(hi_slot); }
-    hle_guest_free(hi_slot);
+    hle_heap_free(hle_ptr(hi_slot));
     g_eax = !failed;
 }
 
@@ -325,7 +325,7 @@ static void w_SHGetKnownFolderPath(void) {
 static void w_SHGetSpecialFolderLocation(void) { RET(0x80004005u, 3); }   /* E_FAIL */
 static void w_SHGetPathFromIDListW(void) { RET(0, 2); }
 static void w_SHGetMalloc(void) { RET(0x80004005u, 1); }
-static void w_CoTaskMemFree(void) { if (A32(0)) hle_guest_free(A32(0)); RETV(1); }
+static void w_CoTaskMemFree(void) { if (A32(0)) hle_heap_free(hle_ptr(A32(0))); RETV(1); }
 static void w_CoSetProxyBlanket(void) { RET(0, 8); }
 static void w_GetFileVersionInfoSizeW(void) { if (A32(1)) MEM32(A32(1)) = 0; RET(0, 2); }
 static void w_GetFileVersionInfoW(void) { RET(0, 4); }
