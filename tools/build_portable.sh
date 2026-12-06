@@ -54,6 +54,12 @@ linux)
   else
     echo "no ffmpeg: the movies will be skipped (see the top of this script)" >&2
   fi
+  # The Vulkan renderer (--renderer vulkan) when Vulkan's headers and glslang
+  # are installed (Debian: libvulkan-dev, glslang-dev); NO_VULKAN=1 leaves it out.
+  if [ -z "${NO_VULKAN:-}" ] && pkg-config --exists vulkan 2>/dev/null && [ -f /usr/include/glslang/Include/glslang_c_interface.h ]; then
+    CFLAGS="$CFLAGS -DGFX_WITH_VULKAN $(pkg-config --cflags vulkan)"
+    LIBS="$LIBS $(pkg-config --libs vulkan) -lglslang -lglslang-default-resource-limits -lSPIRV -lSPIRV-Tools-opt -lSPIRV-Tools -lstdc++"
+  fi
   LIBS="$LIBS -lm"
   EXE=$OUT/trails-portable
   ;;

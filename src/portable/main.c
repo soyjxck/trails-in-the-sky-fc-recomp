@@ -1007,6 +1007,7 @@ static void usage(void) {
         "  --pictures N, --no-pictures   how many pictures GL keeps to use again (default 512)\n"
         "  --read-quarter       read pictures back a quarter at a time (in-game pictures under Ryujinx)\n"
         "  --d3d-log            list render targets, viewports and what is read back\n"
+        "  --renderer NAME      gles (the default) or vulkan (where built with it)\n"
         "  --audio-out FILE     write everything the game's mixer puts out to a WAV file\n"
         "  --trace PREFIX       list every call out whose name starts so (IDirect3D...)\n"
         "  --imports            list the imports with no answer and stop\n");
@@ -1060,6 +1061,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--original-limiter")) g_fps_limit = -1, g_game_limiter = 1;
         else if (!strcmp(argv[i], "--profile") && i + 1 < argc) profile = argv[++i];
         else if (!strcmp(argv[i], "--d3d-log")) hle_d3d9_log = 1;
+        else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) hle_d3d9_renderer = argv[++i];   /* gles, vulkan */
         else if (!strcmp(argv[i], "--audio-out") && i + 1 < argc) wav_open(argv[++i]);
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) load_script(argv[++i]);
         else if (!strcmp(argv[i], "--mods") && i + 1 < argc) mods = argv[++i];
