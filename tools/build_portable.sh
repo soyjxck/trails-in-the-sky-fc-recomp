@@ -23,6 +23,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${2:-$ROOT/build-$TARGET}
 GEN=${GEN:-$ROOT/src/recomp/gen}
 HLE=$ROOT/pcrecomp/runtime/win32hle
+GFX=$ROOT/pcrecomp/runtime/gfx
 JOBS=${JOBS:-$(nproc)}
 OPT=${OPT:--O1}
 HOST_OPT=${HOST_OPT:--O1}
@@ -80,7 +81,7 @@ switch)
 *) echo "unknown target $TARGET" >&2; exit 1 ;;
 esac
 
-INC="-I$ROOT/pcrecomp/runtime/recomp32 -I$HLE -I$GEN -I$ROOT/src/portable -I$ROOT/src/mods"
+INC="-I$ROOT/pcrecomp/runtime/recomp32 -I$HLE -I$GFX -I$GEN -I$ROOT/src/portable -I$ROOT/src/mods"
 DEFS="-DRECOMP_RETADDR=0u -DRECOMP_LOCAL_REGS -D_GNU_SOURCE -DHLE_WITH_D3D9"
 
 # One line per source: "<object> <source> <flags>".
@@ -92,6 +93,10 @@ done
 for f in "$HLE"/*.c; do
   case "$f" in *_selftest.c) continue ;; esac
   echo "$OUT/obj/hle_$(basename "$f" .c).o $f $HOST_OPT -Wall -Wno-unused-function -Wno-unused-but-set-variable" >> "$LIST"
+done
+# the drawing interface's backends (OpenGL ES 3)
+for f in "$GFX"/*.c; do
+  echo "$OUT/obj/gfx_$(basename "$f" .c).o $f $HOST_OPT -Wall -Wno-unused-function" >> "$LIST"
 done
 # guest C++ exceptions: the one file of native32 that is not Windows' own
 echo "$OUT/obj/eh32.o $ROOT/pcrecomp/runtime/native32/eh32.c $HOST_OPT -DEH32_STANDALONE -Wall -Wno-unused-function" >> "$LIST"
@@ -106,7 +111,7 @@ done
 # days later.) Other flags are not noticed: a build with another OPT wants a
 # folder of its own.
 DEPS_GEN="$ROOT/pcrecomp/runtime/recomp32 $GEN"
-DEPS_HOST="$DEPS_GEN $HLE $ROOT/pcrecomp/runtime/native32 $ROOT/src/portable $ROOT/src/mods"
+DEPS_HOST="$DEPS_GEN $HLE $GFX $ROOT/pcrecomp/runtime/native32 $ROOT/src/portable $ROOT/src/mods"
 export CC CFLAGS INC DEFS DEPS_GEN DEPS_HOST
 
 # xargs runs the compilers in parallel; sh -c gets one source line each.
