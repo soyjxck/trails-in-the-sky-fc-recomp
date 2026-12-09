@@ -79,14 +79,17 @@ static void log_done(int code) {
     fclose(stderr);                     /* the card's file is only whole once closed */
 }
 static void log_done_at_exit(void) { log_done(0); }
-/* What the card has of the log is what has been flushed to it. Once a second,
- * so that a run that stops dead still leaves its last words. */
+/* What the card has of the log is what has been flushed to it. The log is
+ * kept in memory and this thread writes it out, once a second, so that a run
+ * that stops dead still leaves its last words; the thread that says a line
+ * never waits for the card (written unbuffered, the frame-rate lines every
+ * ten seconds held the game's thread up while the card took them). */
 static void* log_keeper(void* arg) {
     (void)arg;
     hle_thread_aside();
     for (;;) {
         svcSleepThread(1000000000ull);
-        if (g_log_open) fsync(fileno(stderr));
+        if (g_log_open) fflush(stderr), fsync(fileno(stderr));
     }
     return NULL;
 }
@@ -269,8 +272,9 @@ static void switch_start(int argc, char** argv) {
     mkdir(path, 0777);
     if (chdir(path) != 0) chdir("sdmc:/");
     if (freopen("trails.log", "w", stderr) || freopen("sdmc:/trails.log", "w", stderr)) {
+        static char kept[1 << 16];
         g_log_open = 1;
-        setvbuf(stderr, NULL, _IONBF, 0);
+        setvbuf(stderr, kept, _IOFBF, sizeof kept);     /* written out by log_keeper */
         pthread_create(&keeper, NULL, log_keeper, NULL);
     }
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -859,7 +863,11 @@ static void on_fault(int sig, siginfo_t* info, void* context) {
     fprintf(stderr, ", in or under sub_%08X\n", g_cur_func);
     int n = backtrace(frames, 24);
     backtrace_symbols_fd(frames, n, 2);
+#ifdef __PROSPERO__
+    ps5_title_exit(3);                  /* (the log's own thread writes out what it has first) */
+#else
     _exit(3);
+#endif
 }
 static void catch_faults(void) {
     struct sigaction sa;
