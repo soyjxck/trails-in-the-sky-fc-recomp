@@ -24,6 +24,8 @@
  * On the Switch there is no command line: the same options are read from
  * args.txt beside the program, if it is there, and what cannot work (started
  * with too little memory, the game's files missing) is said on the screen.
+ * The PlayStation 5 (a homebrew title, pcrecomp's ports/ps5) is the same
+ * with args.txt in the title's folder, and says it in trails.log.
  */
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -39,6 +41,10 @@
 #include "pe_loader.h"
 #include "host.h"
 #include "mods.h"
+
+#if defined(__SWITCH__) || defined(__PROSPERO__)
+#define FC_CONSOLE 1   /* no command line, a folder of its own, the display's sixty frames a second */
+#endif
 
 void eh32_standalone_init(void);              /* pcrecomp runtime/native32/eh32.c, EH32_STANDALONE */
 #include <strings.h>
@@ -106,6 +112,39 @@ static void stop_with(const char* fmt, ...) {
     log_done(1);
     exit(1);
 }
+#elif defined(__PROSPERO__)
+#include <stdarg.h>
+#include "ps5_title.h"
+/* The title's folder (/app0, what the loader makes of
+ * /data/homebrew/PPSA94100) holds the game's own folder as "game", args.txt
+ * for the options and the "mods" folder; trails.log and the Saved Games
+ * folder ("save") are in the title's data folder, the same folder unless it
+ * cannot be written (ports/ps5/ps5_title.h). */
+static char g_home[300] = "/app0", g_data[300] = "/app0";
+static char g_exe[400], g_saves[400], g_args[400];
+static void profile_write(void);
+static void log_done(int code) {
+    static int said;
+    if (said++) return;
+    profile_write();
+    fprintf(stderr, "done: exit code %d\n", code);
+    fflush(stderr);
+}
+static void log_done_at_exit(void) { log_done(0); }
+/* Something the player has to put right. There is no screen to say it on
+ * before the game's own: the log says it, and the title closes. */
+static void stop_with(const char* fmt, ...) {
+    char msg[1000];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    fprintf(stderr, "cannot start:\n%s\n", msg);
+    log_done(1);
+    ps5_title_exit(1);
+}
+#endif
+#ifdef FC_CONSOLE
 
 /* The settings a first run starts with: a 1280 by 720 picture at 60 frames
  * a second, sound and the movies on. Written only when there is no settings
@@ -190,7 +229,9 @@ static void first_settings(void) {
     fclose(f);
     fprintf(stderr, "no settings yet: wrote %s\n", path);
 }
+#endif /* FC_CONSOLE */
 
+#ifdef __SWITCH__
 static void switch_start(int argc, char** argv) {
     char path[480];
     struct stat st;
@@ -264,6 +305,33 @@ static void switch_start(int argc, char** argv) {
     /* The game's folder is the working directory, as the game expects. */
     snprintf(path, sizeof path, "sdmc:%s/game", g_home);
     if (chdir(path) != 0) stop_with("  Could not enter sdmc:%s/game.", g_home);
+}
+#elif defined(__PROSPERO__)
+static void ps5_start(void) {
+    char path[480];
+    struct stat st;
+    const char* content = ps5_title_content_dir();
+    const char* data = ps5_title_data_dir();
+    ps5_title_start("trails");
+    snprintf(g_home, sizeof g_home, "%.*s", (int)strlen(content) - 1, content);   /* without the slash */
+    snprintf(g_data, sizeof g_data, "%.*s", (int)strlen(data) - 1, data);
+    snprintf(g_exe, sizeof g_exe, "%s/game/" FC_GAME_EXE, g_home);
+    snprintf(g_saves, sizeof g_saves, "%s/save", g_data);
+    /* args.txt beside the title, or where it writes */
+    snprintf(g_args, sizeof g_args, "%s/args.txt", g_home);
+    if (stat(g_args, &st) != 0) snprintf(g_args, sizeof g_args, "%s/args.txt", g_data);
+    fprintf(stderr, "Trails in the Sky FC on the PlayStation 5: the game in %s/game, saves in %s\n", g_home, g_saves);
+    if (stat(g_exe, &st) != 0)
+        stop_with("  The game's files are not in the title's folder.\n\n"
+                  "  Copy what is inside the game's folder on your PC (the folder that\n"
+                  "  holds ed6_win_DX9.exe and the ED6_DT files) into the folder \"game\"\n"
+                  "  of the title's folder on the console (/data/homebrew/<title>/game),\n"
+                  "  so that this file is there:\n\n"
+                  "      %s", g_exe);
+    first_settings();
+    /* The game's folder is the working directory, as the game expects. */
+    snprintf(path, sizeof path, "%s/game", g_home);
+    if (chdir(path) != 0) stop_with("  Could not enter %s.", path);
 }
 #endif
 
@@ -506,7 +574,7 @@ void fc_wrap_004802C0(void) {
  * unless --fps gives one. --original-limiter leaves the game's waits, and
  * its row, as they were. */
 #define FC_CLOCK_COUNTER 0x007C8B4Du  /* byte: a performance counter is in use */
-#ifdef __SWITCH__
+#ifdef FC_CONSOLE
 /* The display paces a console's frames; the game's own 8 ms loop is left in
  * (it never has to wait at sixty). */
 static int g_fps_limit = -1;
@@ -567,6 +635,8 @@ int fc_rate(void) {
 #ifdef __SWITCH__
     int fps = 60 / (hle_d3d9_vsync > 0 ? hle_d3d9_vsync : 1);
     return g_fps_limit > 0 && g_fps_limit < fps ? g_fps_limit : fps;
+#elif defined(__PROSPERO__)
+    return g_fps_limit > 0 && g_fps_limit < 60 ? g_fps_limit : 60;
 #else
     return g_fps_limit;
 #endif
@@ -575,6 +645,10 @@ static void rate_set(int fps) {
 #ifdef __SWITCH__
     hle_d3d9_vsync = fps > 0 && fps < 60 ? 60 / fps : 1;
     if (g_fps_limit > 0) g_fps_limit = 0;           /* the display paces it now */
+#elif defined(__PROSPERO__)
+    /* Vulkan shows every refresh: a lower rate is the host's limiter, sixty the
+     * display's (with the game's own loop, as at the start) */
+    g_fps_limit = fps > 0 && fps < 60 ? fps : -1;
 #else
     g_fps_limit = fps;
 #endif
@@ -585,7 +659,7 @@ void fc_rate_choose(int fps) {
 }
 void fc_rate_start(int fps) {
     if (g_game_limiter || g_fps_given || fps < 0) return;
-#ifdef __SWITCH__
+#ifdef FC_CONSOLE
     if (fps != 30) fps = 60;                        /* Uncapped and 120 are a PC's */
 #endif
     rate_set(fps);
@@ -687,7 +761,7 @@ static const char* g_shots;
  * with little work in it and no reads, the third the reads. The wait for the
  * display is in the clearing or the presenting, whichever the driver waits
  * in. */
-#ifdef __SWITCH__
+#ifdef FC_CONSOLE
 static unsigned g_perf_s = 10;
 #else
 static unsigned g_perf_s;
@@ -761,7 +835,7 @@ static void on_frame(unsigned frame) {
 }
 
 /* ---- a fault: say where, in the guest's terms and the host's ------------------ */
-#if defined(__linux__)
+#if defined(__linux__) || defined(__PROSPERO__)
 #include <execinfo.h>
 #include <signal.h>
 #include <unistd.h>
@@ -1013,21 +1087,25 @@ static void usage(void) {
         "  --imports            list the imports with no answer and stop\n");
 }
 
-int main(int argc, char** argv) {
+static int fc_main(int argc, char** argv) {
     const char* exe = NULL;
     const char* saves = "save";       /* --saves DIR: where the game's Saved Games folder is */
     const char* mods = NULL;
     int list_only = 0, voice_log = 0, perf_detail = 0;
     const char* profile = NULL;
-#ifdef __SWITCH__
+#ifdef FC_CONSOLE
     static char text[2048];
     static char* words[64];
+#endif
+#ifdef __SWITCH__
     switch_start(argc, argv);
     /* The console gives a core's time by turns only to threads of priority
      * 59, which is where the C library starts every thread but this one. The
      * main thread starts above them, and wherever the game polls for another
      * thread's work it would never let that thread run. */
     svcSetThreadPriority(CUR_THREAD_HANDLE, 0x3B);
+#endif
+#ifdef FC_CONSOLE
     hle_on_exit = log_done;
     atexit(log_done_at_exit);
     saves = g_saves;
@@ -1058,6 +1136,10 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--no-aside")) hle_threads_aside = 0;
         else if (!strcmp(argv[i], "--script-in-movies")) g_script_in_movies = 1;
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc) g_fps_limit = atoi(argv[++i]), g_fps_given = 1;
+#ifdef __PROSPERO__
+        /* the display's mode: 3840x2160, 2560x1440 or 1920x1080 (the default), @60 */
+        else if (!strcmp(argv[i], "--display") && i + 1 < argc) setenv("SDL_PS5_DISPLAY_MODE", argv[++i], 1);
+#endif
         else if (!strcmp(argv[i], "--original-limiter")) g_fps_limit = -1, g_game_limiter = 1;
         else if (!strcmp(argv[i], "--profile") && i + 1 < argc) profile = argv[++i];
         else if (!strcmp(argv[i], "--d3d-log")) hle_d3d9_log = 1;
@@ -1074,7 +1156,7 @@ int main(int argc, char** argv) {
         else if (argv[i][0] == '-') fprintf(stderr, "[host] %s is not an option here: left out (docs/building.md lists them)\n", argv[i]);
         else exe = argv[i];
     }
-#ifdef __SWITCH__
+#ifdef FC_CONSOLE
     if (!exe) exe = g_exe;
 #else
     /* With no exe named: the game's in the working directory, or in the
@@ -1103,7 +1185,7 @@ int main(int argc, char** argv) {
     /* The game's folder is the working directory (the game counts on it):
      * SoraVoice's files are looked for there, then the mod folders. */
     mods_scan_game(".");
-#ifdef __SWITCH__
+#ifdef FC_CONSOLE
     if (!mods) { static char beside[400]; snprintf(beside, sizeof beside, "%s/mods", g_home); mods = beside; }
 #endif
     if (mods) mods_scan(mods);
@@ -1147,8 +1229,24 @@ int main(int argc, char** argv) {
     if (profile) profile_start(profile);
     uint32_t rc = hle_call_guest(fc_entry_va, 0, NULL);
     fprintf(stderr, "\nentry returned eax=%08X\n", rc);
-#ifdef __SWITCH__
+#ifdef FC_CONSOLE
     log_done((int)rc);
 #endif
     return (int)rc;
 }
+
+#ifdef __PROSPERO__
+/* The console's main thread has a small stack, and the game runs as deep as
+ * on Windows: on a thread of its own with a desktop's. */
+typedef struct { int argc; char** argv; } fc_args;
+static int fc_main_on_thread(void* p) { return fc_main(((fc_args*)p)->argc, ((fc_args*)p)->argv); }
+int main(int argc, char** argv) {
+    fc_args a = { argc, argv };
+    ps5_start();
+    int rc = ps5_title_run(fc_main_on_thread, &a, (size_t)64 << 20);
+    log_done(rc);
+    ps5_title_exit(rc);
+}
+#else
+int main(int argc, char** argv) { return fc_main(argc, argv); }
+#endif

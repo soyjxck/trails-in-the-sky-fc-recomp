@@ -1,8 +1,14 @@
 #!/bin/sh
 # Build the portable host: the lifted game on pcrecomp's win32hle, as the
-# machine's own 64-bit program (Linux), or for the Switch with devkitA64.
+# machine's own 64-bit program (Linux), for the Switch with devkitA64, or as
+# a PlayStation 5 homebrew title with the payload SDK (ps5: see that case).
 #
-#   tools/build_portable.sh [linux|switch] [build folder]
+#   tools/build_portable.sh [linux|switch|ps5|hosttest] [build folder]
+#
+# hosttest is the Linux build with what the PS5 build changes in the
+# runtime: the guest in one 1 GB block, no OpenGL ES (Vulkan is Direct3D
+# 9's renderer) and Vulkan's commands looked up through SDL's loader. It is
+# where those paths are tried before a console build is copied over.
 #
 # The lifted C (src/recomp/gen) is made on Windows by run_lift.py; it is the
 # same C on every host. Objects are kept, so a second run compiles only what
@@ -28,6 +34,8 @@ JOBS=${JOBS:-$(nproc)}
 OPT=${OPT:--O1}
 HOST_OPT=${HOST_OPT:--O1}
 mkdir -p "$OUT/obj"
+HOSTTEST=
+if [ "$TARGET" = hosttest ]; then TARGET=linux HOSTTEST=1; fi
 
 case "$TARGET" in
 linux)
@@ -61,6 +69,10 @@ linux)
     LIBS="$LIBS $(pkg-config --libs vulkan) -lglslang -lglslang-default-resource-limits -lSPIRV -lSPIRV-Tools-opt -lSPIRV-Tools -lstdc++"
   fi
   LIBS="$LIBS -lm"
+  if [ -n "$HOSTTEST" ]; then
+    case "$CFLAGS" in *GFX_WITH_VULKAN*) ;; *) echo "hosttest needs the Vulkan renderer (headers and glslang)" >&2; exit 1 ;; esac
+    CFLAGS="$CFLAGS -DHLE_GUEST_ARENA=0x40000000u -DGFX_NO_GLES -DGFX_VULKAN_SDL_LOADER"
+  fi
   EXE=$OUT/trails-portable
   ;;
 switch)
@@ -83,6 +95,30 @@ switch)
     echo "no ffmpeg: the movies will be skipped (see the top of this script)" >&2
   fi
   EXE=$OUT/trails.elf
+  ;;
+ps5)
+  # A PlayStation 5 homebrew title (pcrecomp's ports/ps5, docs/PS5.md here):
+  # the payload SDK's compiler, the libraries pcrecomp's
+  # ports/ps5/build-deps.sh built for the console (SDL2 with the console's
+  # drivers, SDL2_ttf, the Vorbis libraries, glslang), Vulkan as the only
+  # renderer (the driver is linked into the title, and SDL hands out its
+  # entry point), the guest in a 1 GB block of the title heap. The objects
+  # are linked into a title folder by ports/ps5/link-title.sh.
+  : "${PS5_PAYLOAD_SDK:?set PS5_PAYLOAD_SDK to the PS5 payload SDK}"
+  : "${PS5_VULKAN_DIR:?set PS5_VULKAN_DIR to a PS5_Vulkan checkout}"
+  PS5_DEPS=${PS5_DEPS:-$(dirname "$PS5_PAYLOAD_SDK")/ps5-deps}
+  CC=$PS5_PAYLOAD_SDK/bin/prospero-clang
+  CFLAGS="-fPIC -DHLE_WITH_LIBVORBIS -DGFX_WITH_VULKAN -DGFX_VULKAN_SDL_LOADER -DGFX_NO_GLES -DHLE_GUEST_ARENA=0x40000000u \
+-I$PS5_DEPS/include/SDL2 -I$PS5_DEPS/include -I$PS5_VULKAN_DIR/.deps/native/radv-release/include -I$ROOT/pcrecomp/ports/ps5"
+  LIBS=
+  # the movies, where build-deps.sh built ffmpeg
+  if [ -f "$PS5_DEPS/lib/libavformat.a" ]; then
+    CFLAGS="$CFLAGS -DFC_WITH_FFMPEG"
+    LIBS="$PS5_DEPS/lib/libavformat.a $PS5_DEPS/lib/libavcodec.a $PS5_DEPS/lib/libswscale.a $PS5_DEPS/lib/libswresample.a $PS5_DEPS/lib/libavutil.a"
+  else
+    echo "no ffmpeg in $PS5_DEPS: the movies will be skipped" >&2
+  fi
+  EXE=$OUT/title
   ;;
 *) echo "unknown target $TARGET" >&2; exit 1 ;;
 esac
@@ -109,6 +145,10 @@ echo "$OUT/obj/eh32.o $ROOT/pcrecomp/runtime/native32/eh32.c $HOST_OPT -DEH32_ST
 for f in "$ROOT"/src/portable/*.c "$ROOT"/src/mods/*.c "$ROOT"/src/common/*.c; do
   echo "$OUT/obj/host_$(basename "$f" .c).o $f $HOST_OPT -Wall" >> "$LIST"
 done
+# the console's process: its folders, its log, its end
+if [ "$TARGET" = ps5 ]; then
+  echo "$OUT/obj/ps5_title.o $ROOT/pcrecomp/ports/ps5/ps5_title.c $HOST_OPT -Wall" >> "$LIST"
+fi
 
 # A source is compiled again when it, or a header it may include, is newer
 # than its object: the lifted C includes only the lifter's headers and its
@@ -130,6 +170,19 @@ export CC CFLAGS INC DEFS DEPS_GEN DEPS_HOST
     echo "  $(basename "$src")"
   fi'
 
+if [ "$TARGET" = ps5 ]; then
+  # The title folder (out/PPSA94100: eboot.bin, sce_module, sce_sys), with
+  # the linked ELF beside it for crash addresses. Flexible memory at its most:
+  # the program's own image counts against it.
+  L=$PS5_DEPS/lib
+  bash "$ROOT/pcrecomp/ports/ps5/link-title.sh" --out "$EXE" --title-id "${PS5_TITLE_ID:-PPSA94100}" \
+    --name "Trails in the Sky FC" --version "${PS5_TITLE_VERSION:-01.000.000}" --flexible-mb 1024 --work "$OUT/link" \
+    ${PS5_ICON:+--icon "$PS5_ICON"} -- "$OUT"/obj/*.o \
+    "$L/libSDL2_ttf.a" "$L/libfreetype.a" "$L/libSDL2.a" "$L/libvorbisfile.a" "$L/libvorbis.a" "$L/libogg.a" \
+    "$L/libglslang.a" "$L/libglslang-default-resource-limits.a" "$L/libSPIRV.a" "$L/libMachineIndependent.a" \
+    "$L/libGenericCodeGen.a" "$L/libOSDependent.a" "$L/libSPIRV-Tools-opt.a" "$L/libSPIRV-Tools.a" $LIBS
+  exit 0
+fi
 # shellcheck disable=SC2086
 $CC -o "$EXE" "$OUT"/obj/*.o $LIBS
 if [ "$TARGET" = switch ]; then
