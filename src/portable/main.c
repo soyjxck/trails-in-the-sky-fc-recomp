@@ -1077,7 +1077,9 @@ static void usage(void) {
         "usage: trails-portable [options] [path to ed6_win_DX9.exe]\n"
         "  the game's folder is the working directory; with no path, the game is looked for there and\n"
         "  then beside this program. On the Switch the options are read from args.txt beside it.\n"
-        "  --saves DIR          the game's Saved Games folder (default: save)\n"
+        "  An option's value can also follow it after =: --game=DIR.\n"
+        "  --game DIR           the game's folder, which becomes the working directory\n"
+        "  --saves DIR          the game's Saved Games folder (default: save); also --savedir\n"
         "  --fps N              frames a second (0 = no limit); also the game's Frame Rate option\n"
         "  --original-limiter   the game's own frame waits, and its own Frame Rate row\n"
         "  --mods DIR           the folder of mods (src/mods/vfs.c); on the Switch, mods beside the program\n"
@@ -1106,9 +1108,101 @@ static void usage(void) {
         "  --imports            list the imports with no answer and stop\n");
 }
 
+/* An option that takes a value, given as "--name VALUE" or as "--name=VALUE": RecompLauncher passes a path
+ * and its option in one argument. The value, or NULL when argv[*i] is not that option. */
+static const char* option_value(int argc, char** argv, int* i, const char* name) {
+    size_t n = strlen(name);
+    if (strncmp(argv[*i], name, n)) return NULL;
+    if (argv[*i][n] == '=') return argv[*i] + n + 1;
+    if (!argv[*i][n] && *i + 1 < argc) return argv[++*i];
+    return NULL;
+}
+
+#ifndef FC_CONSOLE
+/* A screen the game will take, as the Windows host's settings_screen (src/runtime/host.c) has it. The
+ * game takes the adapter, device and mode its settings name (AdapterDX9, DeviceDX9, ModeDX9) only when
+ * they are all there and DeviceIDDX9 is the card's, which for win32hle's Direct3D is 0; otherwise it looks
+ * for a mode of its own, and with no size, or one above 1920 by 1080, it leaves at once without a word. So
+ * a first start with an empty Saved Games folder (RecompLauncher's) never made a window. The keys go into
+ * config.ini's [Video] where they are missing or wrong, in place (win32hle reads a second [Video] as the
+ * same section, later keys winning, and RecompLauncher the first only); with no size, a 1280 by 720
+ * window. A file the game takes as it is is not touched. The consoles write a whole first config.ini. */
+static void settings_screen(const char* saves) {
+    static const char* const names[] = { "AdapterDX9", "DeviceDX9", "ModeDX9", "RefreshRateDX9", "VendorIDDX9",
+                                         "DeviceIDDX9", "WidthDX9", "HeightDX9", "ScreenModeDX9" };
+    enum { ADAPTER, DEVICE, MODE, RATE, VENDOR, CARD, WIDTH, HEIGHT, SCREENMODE, N };
+    char path[1100], line[1100], said[160] = "";
+    char** lines = NULL;
+    int count = 0, start = -1, end = -1, crlf = 0, has[N] = { 0 }, at[N], val[N] = { 0 }, put[N] = { 0 }, to[N] = { 0 };
+    FILE* f;
+    for (int k = 0; k < N; k++) at[k] = -1;
+    snprintf(path, sizeof path, "%s/FALCOM/ED6/config.ini", saves);
+    if ((f = fopen(path, "rb")) != NULL) {
+        while (fgets(line, sizeof line, f)) {
+            crlf |= strchr(line, '\r') != NULL;
+            line[strcspn(line, "\r\n")] = 0;
+            lines = realloc(lines, (size_t)(count + 1) * sizeof *lines);
+            lines[count++] = strdup(line);
+        }
+        fclose(f);
+    }
+    for (int i = 0; i < count; i++) {                     /* the first [Video] section */
+        if (lines[i][0] != '[') continue;
+        if (start >= 0) { end = i; break; }
+        if (!strncasecmp(lines[i], "[Video]", 7)) start = i;
+    }
+    if (start >= 0 && end < 0) end = count;
+    for (int i = start + 1; start >= 0 && i < end; i++) {
+        const char* eq = strchr(lines[i], '=');
+        for (int k = 0; eq && k < N; k++)
+            if ((size_t)(eq - lines[i]) == strlen(names[k]) && !strncasecmp(lines[i], names[k], strlen(names[k])))
+                has[k] = 1, at[k] = i, val[k] = atoi(eq + 1);
+    }
+    int mode = has[MODE] && val[MODE] != -1 ? val[MODE] : has[SCREENMODE] ? val[SCREENMODE] : -1;
+    if (!has[ADAPTER] || val[ADAPTER] != 0) put[ADAPTER] = 1;        /* win32hle's Direct3D has one adapter */
+    if (!has[DEVICE] || val[DEVICE] < 0) put[DEVICE] = 1;
+    if (mode == -1) put[MODE] = 1;
+    if (!has[RATE] || val[RATE] < 0) put[RATE] = 1;
+    if (has[CARD] && val[CARD] != 0) put[VENDOR] = put[CARD] = 1;   /* a Windows PC's settings: its card is 0 here */
+    if (!has[WIDTH] || !has[HEIGHT] || val[WIDTH] <= 0 || val[HEIGHT] <= 0) put[WIDTH] = put[HEIGHT] = 1, to[WIDTH] = 1280, to[HEIGHT] = 720;
+    int any = 0;
+    for (int k = 0; k < N; k++) any |= put[k];
+    if (any) {
+        const char* eol = crlf || !count ? "\r\n" : "\n";
+        snprintf(line, sizeof line, "%s/FALCOM", saves), mkdir(line, 0755);
+        snprintf(line, sizeof line, "%s/FALCOM/ED6", saves), mkdir(line, 0755);
+        if ((f = fopen(path, "wb")) == NULL) fprintf(stderr, "[settings] could not write %s: %s\n", path, strerror(errno));
+        else {
+            int last = start;                             /* the new keys go after the section's last line that says something */
+            for (int i = start + 1; start >= 0 && i < end; i++) if (lines[i][0]) last = i;
+            for (int i = 0; i <= count; i++) {
+                if (i < count) {
+                    int k = 0;
+                    while (k < N && !(put[k] && at[k] == i)) k++;
+                    if (k < N) fprintf(f, "%s=%d%s", names[k], to[k], eol);
+                    else fprintf(f, "%s%s", lines[i], eol);
+                }
+                if (i == last || (start < 0 && i == count)) {
+                    if (start < 0) fprintf(f, "%s[Video]%s", count && lines[count - 1][0] ? eol : "", eol);
+                    for (int k = 0; k < N; k++) if (put[k] && at[k] < 0) fprintf(f, "%s=%d%s", names[k], to[k], eol);
+                }
+            }
+            fclose(f);
+            for (int k = 0; k < N; k++) if (put[k]) strncat(said, " ", sizeof said - strlen(said) - 1), strncat(said, names[k], sizeof said - strlen(said) - 1);
+            fprintf(stderr, "[settings] the game would not have taken the screen its settings name: wrote%s, as its Config_DX9.exe would\n", said);
+        }
+    }
+    for (int i = 0; i < count; i++) free(lines[i]);
+    free(lines);
+}
+#endif
+
 static int fc_main(int argc, char** argv) {
     const char* exe = NULL;
     const char* saves = "save";       /* --saves DIR: where the game's Saved Games folder is */
+    const char* game = NULL;          /* --game DIR: the game's folder */
+    const char* value;
+    int saves_given = 0;
     const char* mods = NULL;
     int list_only = 0, voice_log = 0, perf_detail = 0;
     const char* profile = NULL;
@@ -1140,7 +1234,9 @@ static int fc_main(int argc, char** argv) {
 #endif
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--imports")) list_only = 1;
-        else if (!strcmp(argv[i], "--saves") && i + 1 < argc) saves = argv[++i];
+        else if ((value = option_value(argc, argv, &i, "--saves")) != NULL ||
+                 (value = option_value(argc, argv, &i, "--savedir")) != NULL) saves = value, saves_given = 1;
+        else if ((value = option_value(argc, argv, &i, "--game")) != NULL) game = value;
         else if (!strcmp(argv[i], "--headless")) hle_d3d9_headless = 1;
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) g_frames = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc) g_shots = argv[++i];
@@ -1177,11 +1273,34 @@ static int fc_main(int argc, char** argv) {
     }
 #ifdef FC_CONSOLE
     if (!exe) exe = g_exe;
+    (void)game, (void)saves_given;
 #else
+    /* --game DIR (RecompLauncher passes the folder the player picked): the
+     * game's exe there, and the folder the working directory. A Saved Games
+     * folder named from where the program was started stays there. */
+    if (game && !exe) {
+        static char dir[1024], path[1100], kept[1100];
+        struct stat st;
+        if (saves_given && saves[0] != '/' && getcwd(dir, sizeof dir)) {
+            snprintf(kept, sizeof kept, "%s/%s", dir, saves);
+            saves = kept;
+        }
+        if (!realpath(game, dir)) snprintf(dir, sizeof dir, "%s", game);
+        snprintf(path, sizeof path, "%s/" FC_GAME_EXE, dir);
+        if (stat(path, &st) != 0) {
+            fprintf(stderr, "no %s: --game wants the game's folder, the one with " FC_GAME_EXE " in it\n", path);
+            return 6;
+        }
+        if (hle_chdir(dir) != 0) {
+            fprintf(stderr, "cannot enter %s: %s\n", dir, strerror(errno));
+            return 6;
+        }
+        exe = path;
+    }
     /* With no exe named: the game's in the working directory, or in the
      * program's own folder (a player's install, the program put beside the
      * game's exe), which then becomes the working directory. */
-    if (!exe) {
+    else if (!exe) {
         static char own[1024];
         struct stat st;
         ssize_t n = readlink("/proc/self/exe", own, sizeof own - 1);
@@ -1245,6 +1364,9 @@ static int fc_main(int argc, char** argv) {
     }
     mkdir(saves, 0755);
     fc_set_saves_folder(saves);
+#ifndef FC_CONSOLE
+    settings_screen(saves);
+#endif
     win32hle_register(fc_win32_wide);       /* first: this game's own answers win */
     eh32_standalone_init();                 /* the guest's C++ catch blocks, through pcrecomp's eh32 */
     recomp_host_init();

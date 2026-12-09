@@ -1407,3 +1407,46 @@ Checked with SDL key events posted into a real window's queue (the offscreen
 video driver): Up, Down, Enter and Esc gave the game's own bits (1, 2, 40,
 10) and moved the title menu, opened OPTION and closed it, on the stock game
 and the modded copy.
+
+## 29. A first start with no settings
+
+RecompLauncher installs the port in a folder of its own and gives it a new,
+empty Saved Games folder there (`--savedir={data}/saves`). Started that way
+the game quit at once, `ExitProcess(0)` and no window, no device. With no
+`config.ini` it had nothing of what its `Config_DX9.exe` writes:
+
+The game takes the adapter, device and mode its settings name (`AdapterDX9`,
+`DeviceDX9`, `ModeDX9`) only when all three are there and `DeviceIDDX9` is
+the card's (0x0045C930). Otherwise it looks for a mode of its own
+(0x0045D120), and that finds one only for a size up to 1920 by 1080. With no
+size at all the size is the desktop's, so on a 1440p or 4K desktop the
+search fails and the game leaves without a word. Measured on a 4K desktop,
+each with a new folder:
+
+| `config.ini` | |
+|---|---|
+| none, or no `[Video]` | leaves at once |
+| `WidthDX9`/`HeightDX9` only: 1280x720 or 1920x1080 | runs |
+| the same, 2560x1440 or 3840x2160 | leaves at once |
+| all of `Config_DX9.exe`'s keys, any size | runs |
+| the same without the card's IDs, 2560x1440 | leaves at once |
+
+So a player who picked 2560x1440 in the launcher before the first start, or
+put in another graphics card, would meet it too. Both hosts now put in the
+keys `Config_DX9.exe` would have written where they are missing or name
+another card, before the game reads the file (`settings_screen`): the first
+adapter, device and mode, refresh rate 0, the card's IDs from the Direct3D
+the game is given (win32hle's says 0), and with no size a 1280 by 720
+window. A file the game takes as it is is left alone. On Linux the keys go
+into the existing `[Video]` section: win32hle reads a second `[Video]` as the
+same section with later keys winning, while the launcher reads only the
+first, so an appended section would hide a change made in the launcher.
+
+Checked from a new folder as the launcher starts the program (its arguments,
+`RECOMPLAUNCHER_*`, output to a file): on Windows every row above now runs;
+on Linux (headless) a new folder, 2560x1440 alone and a Windows PC's
+`config.ini` do. A `config.ini` written as the launcher's INI code writes it
+(`profile.rs`, ported line for line: LF line ends, keys added in the order
+picked) is read: 1600 by 900, anti-aliasing 2x, 60 frames a second, the
+mouse off, the logo skipped; and read back, each setting shows what was
+picked.
