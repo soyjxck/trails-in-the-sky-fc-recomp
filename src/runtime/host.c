@@ -1197,6 +1197,67 @@ void fc_rate_start(int fps) {
     if (g_fps_limit >= 0 && !g_fps_given && !g_fps_kept && fps >= 0) g_fps_limit = fps;
 }
 
+/* config.ini's full path, as recomp_settings works it out: the Saved Games folder, or --savedir. */
+static wchar_t g_settings_file[MAX_PATH + 40];
+
+/* A screen the game will take. It takes the adapter, device and mode its settings name (AdapterDX9,
+ * DeviceDX9, ModeDX9: what its Config_DX9.exe wrote) only when they are all there and DeviceIDDX9 is the
+ * card's. Otherwise it looks for a mode of its own, and for any size above 1920 by 1080 it finds none and
+ * leaves at once, without a word: the desktop's own size, when no size is set at all. So a first start
+ * with a new Saved Games folder (RecompLauncher's, or a player's who never ran Config_DX9.exe) stopped
+ * there on a 1440p or 4K desktop, and so would a 2560 by 1440 picked in the launcher before the first
+ * start, or another graphics card. Here the keys Config_DX9.exe would have written go in where they are
+ * missing or name another card, from the same Direct3D the game is given; with no size, a 1280 by 720
+ * window. A file the game takes as it is stays as it is. */
+static void settings_put(const char* key, unsigned long value, char* said, size_t size) {
+    wchar_t name[32], text[16];
+    swprintf(name, 32, L"%hs", key);
+    swprintf(text, 16, L"%lu", value);
+    if (!WritePrivateProfileStringW(L"Video", name, text, g_settings_file))
+        fprintf(stderr, "[settings] %s could not be written (error %lu)\n", key, GetLastError());
+    strncat(said, " ", size - strlen(said) - 1);
+    strncat(said, key, size - strlen(said) - 1);
+}
+
+static void settings_screen(IDirect3D9* d3d) {
+    const wchar_t* path = g_settings_file;
+    D3DADAPTER_IDENTIFIER9 id;
+    wchar_t dir[MAX_PATH + 40];
+    char said[160] = "";
+    if (!path[0]) return;
+    int adapter = (int)GetPrivateProfileIntW(L"Video", L"AdapterDX9", -1, path);
+    int device = (int)GetPrivateProfileIntW(L"Video", L"DeviceDX9", -1, path);
+    int mode = (int)GetPrivateProfileIntW(L"Video", L"ModeDX9", -1, path);
+    int rate = (int)GetPrivateProfileIntW(L"Video", L"RefreshRateDX9", -1, path);
+    int width = (int)GetPrivateProfileIntW(L"Video", L"WidthDX9", -1, path);
+    int height = (int)GetPrivateProfileIntW(L"Video", L"HeightDX9", -1, path);
+    DWORD card = (DWORD)GetPrivateProfileIntW(L"Video", L"DeviceIDDX9", 0, path);
+    if (mode == -1) mode = (int)GetPrivateProfileIntW(L"Video", L"ScreenModeDX9", -1, path);
+    UINT count = IDirect3D9_GetAdapterCount(d3d);
+    UINT a = adapter >= 0 && (UINT)adapter < count ? (UINT)adapter : 0;
+    if (FAILED(IDirect3D9_GetAdapterIdentifier(d3d, a, 0, &id))) return;
+    if (adapter == (int)a && device >= 0 && mode != -1 && rate >= 0 && card == id.DeviceId && width > 0 && height > 0) return;
+
+    wcsncpy(dir, path, MAX_PATH + 39);
+    dir[MAX_PATH + 39] = 0;
+    if (wcsrchr(dir, L'\\')) *wcsrchr(dir, L'\\') = 0;
+    SHCreateDirectoryExW(NULL, dir, NULL);          /* FALCOM\ED6 in a new Saved Games folder */
+    if (adapter != (int)a) settings_put("AdapterDX9", a, said, sizeof said);
+    if (device < 0) settings_put("DeviceDX9", 0, said, sizeof said);
+    if (mode == -1) settings_put("ModeDX9", 0, said, sizeof said);
+    if (rate < 0) settings_put("RefreshRateDX9", 0, said, sizeof said);
+    if (card != id.DeviceId) {
+        settings_put("VendorIDDX9", id.VendorId, said, sizeof said);
+        settings_put("DeviceIDDX9", id.DeviceId, said, sizeof said);
+    }
+    if (width <= 0 || height <= 0) {
+        settings_put("WidthDX9", 1280, said, sizeof said);
+        settings_put("HeightDX9", 720, said, sizeof said);
+    }
+    fprintf(stderr, "[settings] the game would not have taken the screen its settings name: wrote%s, as its Config_DX9.exe would\n",
+            said);
+}
+
 static void recomp_settings(void) {
     wchar_t path[MAX_PATH + 40] = L"", text[32] = L"";
     if (g_savedir[0]) wcsncpy(path, g_savedir, MAX_PATH - 1);
@@ -1208,6 +1269,7 @@ static void recomp_settings(void) {
     if (!path[0]) return;
     wcscat(path, L"\\FALCOM\\ED6\\config.ini");
     fprintf(stderr, "[settings] %ls\n", path);
+    wcscpy(g_settings_file, path);
     if (!g_renderer_given && GetPrivateProfileStringW(L"Recomp", L"Renderer", L"", text, 32, path))
         g_renderer = !_wcsicmp(text, L"vulkan") || !_wcsicmp(text, L"dxvk") ? RENDERER_VULKAN
                    : !_wcsicmp(text, L"d3d12") || !_wcsicmp(text, L"dx12") ? RENDERER_D3D12 : RENDERER_D3D9;
@@ -1217,6 +1279,14 @@ static void recomp_settings(void) {
     }
     g_borderless = GetPrivateProfileIntW(L"Recomp", L"Borderless", 0, path) != 0;
     g_mouse_off = GetPrivateProfileIntW(L"Recomp", L"Mouse", 1, path) == 0;
+    {   /* Played from RecompLauncher's Big Picture mode, with a pad and perhaps no keyboard in reach: a window
+         * covers the screen, for this run only (the file keeps what it says). Full screen stays as it is. */
+        char mode[16];
+        if (!g_borderless && GetEnvironmentVariableA("RECOMPLAUNCHER_MODE", mode, sizeof mode) && !_stricmp(mode, "bigpicture")) {
+            g_borderless = 1;
+            fprintf(stderr, "[settings] RecompLauncher's Big Picture mode: a window covers the screen\n");
+        }
+    }
     /* Direct3D 9 on 12 draws nothing into a window here: the game runs, its back buffer is right, and the
      * window stays black (a borderless one shows what was behind it). In full screen it is fine. Until that
      * is understood, a window is Direct3D 9's. An unattended run, whose window nobody sees, keeps what it
@@ -1249,6 +1319,7 @@ static int wrap_d3d9(void) {
         d3d = g_create9 ? g_create9(D3D_SDK_VERSION) : NULL;
     }
     if (!d3d) { fprintf(stderr, "cannot create Direct3D 9\n"); return 1; }
+    settings_screen((IDirect3D9*)d3d);
     fast_module(g_system_d3d9);
     fprintf(stderr, "[renderer] %s\n", k_renderer_names[g_renderer]);
     patch_slot(d3d, 16, (void*)host_CreateDevice, (void**)&g_real_createdev);
@@ -1515,9 +1586,20 @@ static void own_console_to_log(void) {
     FreeConsole();
 }
 
+/* An option that takes a value, given as "--name VALUE" or as "--name=VALUE": RecompLauncher passes a path
+ * and its option in one argument. The value, or NULL when argv[*i] is not that option. */
+static const char* option_value(int argc, char** argv, int* i, const char* name) {
+    size_t n = strlen(name);
+    if (strncmp(argv[*i], name, n)) return NULL;
+    if (argv[*i][n] == '=') return argv[*i] + n + 1;
+    if (!argv[*i][n] && *i + 1 < argc) return argv[++*i];
+    return NULL;
+}
+
 int main(int argc, char** argv) {
     const char* game = NULL;
     const char* savedir = NULL;
+    const char* value;
     const char* script = NULL;
     const char* profile = NULL;
     const char* mods = NULL;
@@ -1550,8 +1632,8 @@ int main(int argc, char** argv) {
         }
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc) g_fps_limit = atoi(argv[++i]), g_fps_given = 1;
         else if (!strcmp(argv[i], "--original-limiter")) g_fps_limit = -1, g_fps_given = 1;
-        else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
-        else if (!strcmp(argv[i], "--savedir") && i + 1 < argc) savedir = argv[++i];
+        else if ((value = option_value(argc, argv, &i, "--game")) != NULL) game = value;
+        else if ((value = option_value(argc, argv, &i, "--savedir")) != NULL) savedir = value;
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc) GetFullPathNameA(argv[++i], MAX_PATH, g_shots, NULL);
         else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) g_shot_every = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
@@ -1574,7 +1656,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--slow-calls") && i + 1 < argc) native32_slow_ms = strtoul(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--callbacks")) native32_trace_callbacks = 1;
         else {
-            printf("usage: trails [--dry-run] [--game DIR] [--savedir DIR] [--unattended] [--active] [--silent]\n"
+            printf("usage: trails [--dry-run] [--game[=]DIR] [--savedir[=]DIR] [--unattended] [--active] [--silent]\n"
                    "              [--renderer d3d9|vulkan|d3d12] [--mods DIR] [--voice-log]\n"
                    "              [--fps N (0 = no limit; default 120)] [--original-limiter]\n"
                    "              [--shots DIR] [--shot-every N] [--script FILE] [--watchdog S]\n"
@@ -1605,10 +1687,11 @@ int main(int argc, char** argv) {
     _snprintf(exe_full, sizeof exe_full - 1, "%s\\" FC_EXE, game_full);
     exe_full[sizeof exe_full - 1] = 0;
 
-    {   /* The lifted C is one build's: another crashes in game. */
+    {   /* The lifted C is one build's: another crashes in game. Each of the two ways the copy can be wrong
+         * has an exit code of its own (6, 7), which RecompLauncher puts into words (recomplauncher.json). */
         uint8_t head[4096] = { 0 };
         FILE* f = fopen(exe_full, "rb");
-        if (!f) { fprintf(stderr, "no %s: pass --game <the game's folder>\n", exe_full); return 1; }
+        if (!f) { fprintf(stderr, "no %s: pass --game <the game's folder>\n", exe_full); return 6; }
         fread(head, 1, sizeof head, f);
         fclose(f);
         uint32_t nt = *(const uint32_t*)(head + 0x3C);
@@ -1616,7 +1699,7 @@ int main(int argc, char** argv) {
         if (stamp != FC_EXE_STAMP) {
             fprintf(stderr, "%s is not the build this host was lifted from (PE timestamp 0x%08X, "
                     "wanted 0x%08X): the Steam release of 2022-09-22.\n", exe_full, stamp, FC_EXE_STAMP);
-            return 1;
+            return 7;
         }
     }
     /* From here on this is the second process, with the image's range held
