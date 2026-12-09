@@ -42,7 +42,10 @@ FC` in the working directory, in its own folder (put beside
 `ed6_win_DX9.exe`, as a player installs it), or in `Trails in the Sky FC`
 beside the build folder. Started from Explorer it writes its log to
 `trails.log` beside itself and lets its console window go; from a command
-prompt it writes there. Its options:
+prompt it writes there. An option's value can also follow it after `=`
+(`--game=DIR`), as RecompLauncher passes it. Exit codes 6 (no
+`ed6_win_DX9.exe` in the game's folder) and 7 (another build of it) are the
+copy's; `recomplauncher.json` has the launcher's words for them. Its options:
 
 | Option | |
 |---|---|
@@ -98,7 +101,8 @@ host's (`--fps`, `--voice-log`, `--script`, `--profile`...):
 
 | Option | |
 |---|---|
-| `--saves DIR` | the Saved Games folder (default: `save` in the working directory; on the Switch beside the program) |
+| `--game DIR` | the game's folder, which becomes the working directory (exit code 6 when `ed6_win_DX9.exe` is not in it) |
+| `--saves DIR`, `--savedir DIR` | the Saved Games folder (default: `save` in the working directory; on the Switch beside the program) |
 | `--headless` | no window (tests) |
 | `--perf S`, `--perf-detail` | every S seconds, where a frame's time went |
 | `--hot-check`, `--no-hot` | the game functions done natively (`src/common/hot.c`) checked against the originals, or not used |
@@ -107,6 +111,22 @@ host's (`--fps`, `--voice-log`, `--script`, `--profile`...):
 `--profile FILE` samples the game's thread; `tools/profile_portable.py`
 names the samples from the program (on the Switch from the `trails.elf` the
 NRO was made from).
+
+## A release's downloads
+
+```
+py -3 tools\package_release.py 0.2.0 --windows build\trails.exe --linux build-linux\trails-portable --out dist
+```
+
+makes `trails-fc-recomp-<version>-windows.zip` and
+`trails-fc-recomp-<version>-linux-x86_64.tar.gz`, each with the program,
+`recomplauncher.json`, the licence and the notices at its top.
+RecompLauncher reads `recomplauncher.json` only from a release's download:
+it says what the launcher asks the player for (the game's folder), how the
+port is started (`--game`, and `--savedir` in the launcher's own folder for
+the game), which settings it shows and where the saves are. Keep it in step
+with the settings menu's keys. The PlayStation 5's download is
+`tools/package_ps5.sh`.
 
 ## Layout
 

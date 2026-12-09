@@ -1,0 +1,201 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Trails in the Sky FC Recompiled",
+  "repo": "soyjxck/trails-in-the-sky-fc-recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Trails in the Sky FC folder from Steam: the one with ed6_win_DX9.exe in it",
+      "help": "In Steam, right-click the game, then Manage, Browse local files. The port reads it where it is and changes nothing in it. Keep the game up to date in Steam: the port is made for its build of 2022-09-22.",
+      "formats": [{ "type": "folder" }],
+      "check": { "file": "ed6_win_DX9.exe" }
+    }
+  ],
+  "start": {
+    "program": ["trails.exe", "trails-portable"],
+    "args": ["--game={input:game}", "--savedir={data}/saves"]
+  },
+  "config": [
+    { "id": "main", "format": "ini", "file": [{ "path": "{data}/saves/FALCOM/ED6/config.ini" }] }
+  ],
+  "settings": [
+    {
+      "id": "resolution", "label": "Resolution", "group": "Display",
+      "help": "The size of the picture: of the window, or of the screen in full screen.",
+      "choices": [
+        { "label": "1280x720", "set": { "Video/WidthDX9": "1280", "Video/HeightDX9": "720" } },
+        { "label": "1600x900", "set": { "Video/WidthDX9": "1600", "Video/HeightDX9": "900" } },
+        { "label": "1920x1080", "set": { "Video/WidthDX9": "1920", "Video/HeightDX9": "1080" } },
+        { "label": "2560x1440", "set": { "Video/WidthDX9": "2560", "Video/HeightDX9": "1440" } },
+        { "label": "3840x2160", "set": { "Video/WidthDX9": "3840", "Video/HeightDX9": "2160" } }
+      ],
+      "defaults": { "Video/WidthDX9": "1280", "Video/HeightDX9": "720" }
+    },
+    {
+      "id": "display", "label": "Display", "group": "Display",
+      "help": "A window; a window without a frame that covers the screen (Windows only); or the screen itself, at the resolution above.",
+      "choices": [
+        { "label": "Window", "set": { "Video/WindowMode": "1", "Recomp/Borderless": "0" } },
+        { "label": "Borderless window", "set": { "Video/WindowMode": "1", "Recomp/Borderless": "1" } },
+        { "label": "Full screen", "set": { "Video/WindowMode": "0", "Recomp/Borderless": "0" } }
+      ],
+      "defaults": { "Video/WindowMode": "1", "Recomp/Borderless": "0" }
+    },
+    {
+      "id": "vsync", "label": "Vertical Sync", "group": "Display",
+      "help": "Wait for the screen before showing each frame: no tearing.",
+      "choices": [
+        { "label": "On", "set": { "Video/WaitVSync": "1" } },
+        { "label": "Off", "set": { "Video/WaitVSync": "0" } }
+      ],
+      "defaults": { "Video/WaitVSync": "1" }
+    },
+    {
+      "id": "aa", "label": "Anti-Aliasing", "group": "Display",
+      "help": "Smoother edges, for some of the graphics card's time.",
+      "choices": [
+        { "label": "Off", "set": { "Video/FullAntiAlias": "0" } },
+        { "label": "2x", "set": { "Video/FullAntiAlias": "2" } },
+        { "label": "4x", "set": { "Video/FullAntiAlias": "4" } },
+        { "label": "8x", "set": { "Video/FullAntiAlias": "8" } }
+      ],
+      "defaults": { "Video/FullAntiAlias": "0" }
+    },
+    {
+      "id": "aspect", "label": "Keep the Picture's Shape", "group": "Display",
+      "help": "Bars at the sides rather than a stretched picture.",
+      "choices": [
+        { "label": "On", "set": { "Video/KeepAspect": "1" } },
+        { "label": "Off", "set": { "Video/KeepAspect": "0" } }
+      ],
+      "defaults": { "Video/KeepAspect": "1" }
+    },
+    {
+      "id": "renderer", "label": "Renderer", "group": "Display",
+      "help": "Windows only. Vulkan needs DXVK's 32-bit d3d9.dll in a dxvk folder beside trails.exe (Open Program Folder). Direct3D 12 shows nothing in a window yet, so a window keeps Direct3D 9.",
+      "choices": [
+        { "label": "Direct3D 9", "set": { "Recomp/Renderer": "d3d9" } },
+        { "label": "Vulkan (DXVK)", "set": { "Recomp/Renderer": "vulkan" } },
+        { "label": "Direct3D 12", "set": { "Recomp/Renderer": "d3d12" } }
+      ],
+      "defaults": { "Recomp/Renderer": "d3d9" }
+    },
+    {
+      "id": "fps", "label": "Frame Rate", "group": "Display",
+      "help": "Frames a second, the same setting as Frame Rate in the game's OPTION screen; 120 is the port's own. Windows only here: on Linux, set it in that screen.",
+      "choices": [
+        { "label": "30", "set": { "Recomp/Fps": "30" } },
+        { "label": "60", "set": { "Recomp/Fps": "60" } },
+        { "label": "120", "set": { "Recomp/Fps": "120" } },
+        { "label": "144", "set": { "Recomp/Fps": "144" } },
+        { "label": "240", "set": { "Recomp/Fps": "240" } },
+        { "label": "No limit", "set": { "Recomp/Fps": "0" } }
+      ],
+      "defaults": { "Recomp/Fps": "120" }
+    },
+    {
+      "id": "filter", "label": "Texture Filter", "group": "Quality",
+      "help": "How textures are smoothed; anisotropic is the sharpest at a slant.",
+      "choices": [
+        { "label": "Nearest", "set": { "Video/TextureFilter": "1" } },
+        { "label": "Linear", "set": { "Video/TextureFilter": "2" } },
+        { "label": "Anisotropic", "set": { "Video/TextureFilter": "3" } }
+      ],
+      "defaults": { "Video/TextureFilter": "2" }
+    },
+    {
+      "id": "mipmaps", "label": "Mipmaps", "group": "Quality",
+      "help": "Smaller copies of textures for things far away: less shimmer.",
+      "choices": [
+        { "label": "Off", "set": { "Video/UseMipmap": "0" } },
+        { "label": "On", "set": { "Video/UseMipmap": "1" } }
+      ],
+      "defaults": { "Video/UseMipmap": "0" }
+    },
+    {
+      "id": "shadows", "label": "Shadows", "group": "Quality",
+      "help": "The shadows characters cast.",
+      "choices": [
+        { "label": "Off", "set": { "Video/ShadowQuality": "0" } },
+        { "label": "Simple", "set": { "Video/ShadowQuality": "1" } },
+        { "label": "Full", "set": { "Video/ShadowQuality": "2" } }
+      ],
+      "defaults": { "Video/ShadowQuality": "2" }
+    },
+    {
+      "id": "hires_text", "label": "High Resolution Text", "group": "Quality",
+      "help": "Text drawn at the screen's own resolution.",
+      "choices": [
+        { "label": "On", "set": { "Video/HighResoText": "1" } },
+        { "label": "Off", "set": { "Video/HighResoText": "0" } }
+      ],
+      "defaults": { "Video/HighResoText": "1" }
+    },
+    {
+      "id": "hires_art", "label": "High Resolution Art", "group": "Quality",
+      "help": "The larger interface art of the 2014 release.",
+      "choices": [
+        { "label": "On", "set": { "Video/HighResoAssets": "1" } },
+        { "label": "Off", "set": { "Video/HighResoAssets": "0" } }
+      ],
+      "defaults": { "Video/HighResoAssets": "1" }
+    },
+    {
+      "id": "mouse", "label": "Mouse", "group": "Game",
+      "help": "Off: no pointer, and the mouse does nothing in the game, for a pad or the keyboard alone. Windows only.",
+      "choices": [
+        { "label": "On", "set": { "Recomp/Mouse": "1" } },
+        { "label": "Off", "set": { "Recomp/Mouse": "0" } }
+      ],
+      "defaults": { "Recomp/Mouse": "1" }
+    },
+    {
+      "id": "logo", "label": "Logo Movie", "group": "Game",
+      "help": "The logos before the title screen.",
+      "choices": [
+        { "label": "On", "set": { "Video/LogoPlayOff": "0" } },
+        { "label": "Off", "set": { "Video/LogoPlayOff": "1" } }
+      ],
+      "defaults": { "Video/LogoPlayOff": "0" }
+    },
+    {
+      "id": "opening", "label": "Opening Movie", "group": "Game",
+      "help": "The opening, after a new game's first scenes.",
+      "choices": [
+        { "label": "On", "set": { "Video/OpeningPlayOff": "0" } },
+        { "label": "Off", "set": { "Video/OpeningPlayOff": "1" } }
+      ],
+      "defaults": { "Video/OpeningPlayOff": "0" }
+    }
+  ],
+  "saves": ["{data}/saves"],
+  "folders": {
+    "saves": [{ "path": "{data}/saves/FALCOM/ED6" }],
+    "logs": [{ "path": "{install}" }]
+  },
+  "actions": [
+    {
+      "id": "saves", "label": "Open Saves Folder",
+      "help": "Your saves and the game's config.ini. To go on from the saves of the game played from Steam, copy them in from Saved Games\\FALCOM\\ED6 in your user folder.",
+      "open": "saves"
+    },
+    {
+      "id": "program", "label": "Open Program Folder",
+      "help": "trails.log there is the last run's log. A dxvk folder with DXVK's 32-bit d3d9.dll goes there for the Vulkan renderer.",
+      "open": "logs"
+    }
+  ],
+  "exit_codes": {
+    "6": "There is no ed6_win_DX9.exe in the game folder that was picked. Pick your Trails in the Sky FC folder again on the game's page.",
+    "7": "Your ed6_win_DX9.exe is another build than the one the port is made for, the Steam release of 2022-09-22. Update the game in Steam, then press Play again."
+  },
+  "looks": {
+    "allowed": false,
+    "reason": "The port is a 32-bit program that draws through Direct3D 9, Vulkan (DXVK) or Direct3D 12 by its own choice; screen filters have not been tried with it."
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d9": "9.0" } },
+    "linux": { "glibc": "2.38" }
+  }
+}

@@ -48,6 +48,23 @@ If Windows says `d3dx9_43.dll` is missing, start the game once from Steam
 (which installs the DirectX it needs) or install Microsoft's DirectX
 End-User Runtime.
 
+### RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) can install the port and keep
+it up to date. When it asks for your copy, pick the game's folder from Steam,
+the one with `ed6_win_DX9.exe` in it: the port plays from there and changes
+nothing in it. The settings menu's settings are on the game's page in the
+launcher too.
+
+Played from the launcher, the saves and settings are kept in the launcher's
+folder for the game (`recompdata\saves\FALCOM\ED6`), not in Saved Games. To go
+on from your saves, press Open Saves Folder on the game's page and copy them
+in from `Saved Games\FALCOM\ED6`. The log is `trails.log` in the folder
+that Open Program Folder opens. In the launcher's Big Picture mode a window
+covers the whole screen (on Windows).
+
+On Linux the launcher sets up the Linux download the same way.
+
 ### Nintendo Switch
 
 You need a Switch that runs homebrew (Atmosphère and the Homebrew Menu), and
