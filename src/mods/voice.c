@@ -43,7 +43,16 @@
 #include "recomp_types.h"
 #include "mods.h"
 
-#define VOICE_DIR "voice/ogg"         /* under the game's folder, which is the working directory */
+/* Under the game's folder, which is the working directory. On the portable
+ * host that may be one win32hle keeps (a PlayStation 5 title is refused
+ * chdir), so the folder is spelled out from it at the start. */
+#ifdef _WIN32
+#define VOICE_DIR "voice/ogg"
+#else
+char* hle_getcwd(char* buf, size_t n);   /* win32hle */
+static char g_voice_dir[600] = "voice/ogg";
+#define VOICE_DIR g_voice_dir
+#endif
 
 /* A lock and a thread, of whichever system this is. */
 #ifdef _WIN32
@@ -135,6 +144,10 @@ THREAD(list_voices) {
 /* Is there a voice folder? Then the files are listed, on a thread of their
  * own: there are tens of thousands, and no line is spoken in the first seconds. */
 void fc_voice_init(int log) {
+#ifndef _WIN32
+    char here[512];
+    if (hle_getcwd(here, sizeof here)) snprintf(g_voice_dir, sizeof g_voice_dir, "%s/voice/ogg", here);
+#endif
     if (g_on || !voice_folder()) return;
 #ifdef _WIN32
     InitializeCriticalSection(&g_lock);
@@ -143,7 +156,7 @@ void fc_voice_init(int log) {
     start(list_voices, NULL);
 }
 
-typedef struct { unsigned turn; char path[64]; } job;
+typedef struct { unsigned turn; char path[700]; } job;
 THREAD(play) {
     job* j = arg;
     uint32_t frames = 0;
@@ -176,8 +189,8 @@ void fc_voice_tag(uint32_t at) {
 
     job* j = calloc(1, sizeof *j);
     if (!j) return;
-    if (n == 10) snprintf(j->path, sizeof j->path, VOICE_DIR "/ch%s.ogg", digits);
-    else if (n >= 6) snprintf(j->path, sizeof j->path, VOICE_DIR "/ed%s.ogg", digits + n - 4);
+    if (n == 10) snprintf(j->path, sizeof j->path, "%s/ch%s.ogg", VOICE_DIR, digits);
+    else if (n >= 6) snprintf(j->path, sizeof j->path, "%s/ed%s.ogg", VOICE_DIR, digits + n - 4);
     else {
         static const int from[6] = { 0, 111100, 111000, 110000, 100000, 0 };
         int index = atoi(digits) + from[n];
@@ -186,7 +199,7 @@ void fc_voice_tag(uint32_t at) {
             free(j);
             return;
         }
-        snprintf(j->path, sizeof j->path, VOICE_DIR "/ch%s.ogg", g_names[index]);
+        snprintf(j->path, sizeof j->path, "%s/ch%s.ogg", VOICE_DIR, g_names[index]);
     }
     if (g_log) fprintf(stderr, "[voice] #%sv -> %s\n", digits, j->path);
     LOCK();

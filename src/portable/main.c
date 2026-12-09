@@ -28,6 +28,7 @@
  * with args.txt in the title's folder, and says it in trails.log.
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -329,9 +330,11 @@ static void ps5_start(void) {
                   "  so that this file is there:\n\n"
                   "      %s", g_exe);
     first_settings();
-    /* The game's folder is the working directory, as the game expects. */
+    /* The game's folder is the working directory, as the game expects. A
+     * title is refused chdir: win32hle keeps it then (hle_chdir), and the
+     * host spells its own paths out. */
     snprintf(path, sizeof path, "%s/game", g_home);
-    if (chdir(path) != 0) stop_with("  Could not enter %s.", path);
+    if (hle_chdir(path) != 0) stop_with("  Could not enter %s (%s).", path, strerror(errno));
 }
 #endif
 
@@ -1170,6 +1173,20 @@ static int fc_main(int argc, char** argv) {
         if (stat(FC_GAME_EXE, &st) == 0) exe = FC_GAME_EXE;
         else if (cut && (*cut = 0, chdir(own) == 0) && stat(FC_GAME_EXE, &st) == 0) exe = FC_GAME_EXE;
     }
+    /* HLE_NO_CHDIR=1 tries the consoles' way on a desktop: a PlayStation 5
+     * title is refused chdir, and win32hle keeps the working directory
+     * (hle_chdir). An exe named with its folder is entered through it, so a
+     * run started elsewhere finds the game only if that works. */
+    else if (getenv("HLE_NO_CHDIR") && strchr(exe, '/')) {
+        static char full[1024];
+        char dir[1024];
+        if (realpath(exe, full)) {
+            exe = full;
+            snprintf(dir, sizeof dir, "%s", full);
+            *strrchr(dir, '/') = 0;
+            if (hle_chdir(dir[0] ? dir : "/") != 0) fprintf(stderr, "[host] cannot enter %s: %s\n", dir, strerror(errno));
+        }
+    }
 #endif
 #ifdef __SWITCH__
     if (g_fps_limit > 0 && g_fps_limit <= 60 && 60 % g_fps_limit == 0) hle_d3d9_vsync = 60 / g_fps_limit, g_fps_limit = 0;
@@ -1184,7 +1201,10 @@ static int fc_main(int argc, char** argv) {
     if (g_shots) mkdir(g_shots, 0755);
     /* The game's folder is the working directory (the game counts on it):
      * SoraVoice's files are looked for there, then the mod folders. */
-    mods_scan_game(".");
+    {
+        char here[1024];
+        mods_scan_game(hle_getcwd(here, sizeof here) ? here : ".");
+    }
 #ifdef FC_CONSOLE
     if (!mods) { static char beside[400]; snprintf(beside, sizeof beside, "%s/mods", g_home); mods = beside; }
 #endif
