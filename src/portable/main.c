@@ -712,9 +712,11 @@ static int movie_skip(void) {
     return pressed != 0;
 }
 void fc_wrap_004886D0(void) {
-    char name[300];
-    snprintf(name, sizeof name, "%s", g_ecx ? (const char*)ADDR(g_ecx) : "");
-    for (char* c = name; *c; c++) if (*c == '\\') *c = '/';
+    /* The game names the file as Windows would (relative to its folder, which
+     * on a console is kept by win32hle, not the process): the host's path is
+     * win32hle's for it, with a mod's copy where one is laid over the game. */
+    char name[1024];
+    hle_host_path(g_ecx ? (const char*)ADDR(g_ecx) : "", name, sizeof name);
     movie_skip();
     fc_movie_play(name, movie_skip);
     g_after_movie = buttons_now();
@@ -811,8 +813,14 @@ static void on_frame(unsigned frame) {
     g_frame_now = frame;
     if (g_perf_s) {
         static uint64_t last;
-        uint64_t now = hle_now_ns();
-        frame_work_ns(last ? now - last : 0);
+        static unsigned said;
+        uint64_t now = hle_now_ns(), took = last ? now - last : 0, work = frame_work_ns(took);
+        /* A frame of a tenth of a second or more, as it happens (the first
+         * hundred of a run): whether its thread worked or waited through it,
+         * and where the game is as it ends. */
+        if (took >= 100000000ull && frame > 300 && said < 100)
+            said++, fprintf(stderr, "[perf] frame %u took %.0f ms, its thread at work for %.0f of them; the game in sub_%08X\n", frame,
+                            (double)took / 1e6, (double)work / 1e6, g_cur_func);
         last = now;
         perf_frame();
     }
