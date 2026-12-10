@@ -107,8 +107,9 @@ static void row_set(const Row& r, int value) {
 static const Choice k_fps[] = { { "30", 30 }, { "60", 60 }, { "90", 90 }, { "120", 120 }, { "125 (the game's own)", 125 },
                                 { "144", 144 }, { "165", 165 }, { "240", 240 }, { "No limit", 0 } };
 static const struct { const char* name; const char* word; } k_renderers[] = {
-    { "Direct3D 9", "d3d9" }, { "Vulkan", "vulkan" }, { "Direct3D 12", "d3d12" },
+    { "Vulkan", "vulkan" }, { "Direct3D 12", "d3d12" },
 };
+#define RENDERERS (int)(sizeof k_renderers / sizeof k_renderers[0])
 static char g_renderer_next[16];        /* what the settings file asks for at the next start */
 static int g_borderless_next;           /* and whether the window is to be borderless */
 
@@ -116,8 +117,9 @@ static void renderer_read(void) {
     wchar_t text[16] = L"";
     const wchar_t* path = settings_file();
     if (path) GetPrivateProfileStringW(L"Recomp", L"Renderer", L"", text, 16, path);
-    snprintf(g_renderer_next, sizeof g_renderer_next, "%ls", text);
-    if (!g_renderer_next[0]) snprintf(g_renderer_next, sizeof g_renderer_next, "%s", fc_host_renderer());
+    /* as the host reads it: d3d12 is Direct3D 12, anything else (d3d9 and dxvk, from older builds) Vulkan */
+    snprintf(g_renderer_next, sizeof g_renderer_next, "%s", !_wcsicmp(text, L"d3d12") || !_wcsicmp(text, L"dx12") ? "d3d12"
+                                                           : text[0] ? "vulkan" : fc_host_renderer());
     g_borderless_next = path && GetPrivateProfileIntW(L"Recomp", L"Borderless", 0, path) != 0;
 }
 
@@ -390,7 +392,7 @@ int fc_menu_frame(void* device) {
                 {   /* a window, a borderless window (the port's own), or the game's full screen */
                     const char* modes[3] = { "Window", "Borderless window", "Full screen" };
                     int mode = !G8(FC_WINDOW_MODE) ? 2 : g_borderless_next ? 1 : 0;
-                    if (choose("Display", modes, 3, &mode, "A window; a window without a frame that covers the screen; or the screen itself, switched to the resolution above.")) {
+                    if (choose("Display", modes, 3, &mode, "A window; a window without a frame that covers the screen; or full screen. The picture is drawn at the resolution above and scaled to the window or the screen; the screen's own mode is never switched.")) {
                         G8(FC_WINDOW_MODE) = mode == 2 ? 0 : 1;
                         g_borderless_next = mode == 1;
                         write_int(L"Video", L"WindowMode", mode == 2 ? 0 : 1);
@@ -400,15 +402,14 @@ int fc_menu_frame(void* device) {
                 }
                 rows(k_screen, (int)(sizeof k_screen / sizeof k_screen[0]));
 
-                const char* rnames[3];
-                int rcount = 0, rat = -1, rmap[3];
-                for (int i = 0; i < 3; i++) {
-                    if (i == 1 && !fc_host_has_dxvk()) continue;         /* no dxvk\d3d9.dll to draw with */
-                    if (!strcmp(k_renderers[i].word, g_renderer_next)) rat = rcount;
-                    rmap[rcount] = i, rnames[rcount++] = k_renderers[i].name;
+                const char* rnames[RENDERERS];
+                int rat = -1;
+                for (int i = 0; i < RENDERERS; i++) {
+                    if (!strcmp(k_renderers[i].word, g_renderer_next)) rat = i;
+                    rnames[i] = k_renderers[i].name;
                 }
-                if (choose("Renderer", rnames, rcount, &rat, "What draws the game: Windows' Direct3D 9, Vulkan (DXVK) or Direct3D 12. Direct3D 12 works in full screen only, for now.")) {
-                    snprintf(g_renderer_next, sizeof g_renderer_next, "%s", k_renderers[rmap[rat]].word);
+                if (choose("Renderer", rnames, RENDERERS, &rat, "What draws the game: Vulkan or Direct3D 12, the port's own renderers. Taken at the next start.")) {
+                    snprintf(g_renderer_next, sizeof g_renderer_next, "%s", k_renderers[rat].word);
                     wchar_t word[16];
                     swprintf(word, 16, L"%hs", g_renderer_next);
                     write_key(L"Recomp", L"Renderer", word);
@@ -433,11 +434,6 @@ int fc_menu_frame(void* device) {
                     fprintf(stderr, "[menu] frame rate = %d\n", k_fps[fat].value);
                 }
                 ImGui::EndTable();
-            }
-            if (!strcmp(g_renderer_next, "d3d12") && G8(FC_WINDOW_MODE)) {
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.72f, 0.35f, 1.0f));
-                ImGui::TextWrapped("Direct3D 12 shows nothing in a window yet: with this display setting the game will use Direct3D 9.");
-                ImGui::PopStyleColor();
             }
             ImGui::EndTabItem();
         }

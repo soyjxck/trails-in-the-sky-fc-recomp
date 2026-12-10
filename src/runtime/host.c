@@ -760,8 +760,35 @@ static void save_shot(IDirect3DDevice9* dev, LONG frame, const char* name) {
     fprintf(stderr, "[shots] frame %ld -> %s%s\n", frame, path, FAILED(hr) ? " FAILED" : "");
 }
 
+/* pcrecomp's Direct3D 9 (runtime/win32hle, on_native32.c): its shim tables and the hooks it has for a host. */
+typedef struct { const char* name; recomp_func_t fn; } hle_shim_t;
+extern const hle_shim_t win32hle_d3d9[], win32hle_d3dx9[];
+extern const char* hle_d3d9_renderer;
+extern int hle_d3d9_host_window, hle_d3d9_vsync;
+extern void (*hle_d3d9_swap_hook)(uint32_t pp, int reset);
+extern void (*hle_d3d9_present_hook)(void);
+extern void (*hle_d3d9_frame_hook)(unsigned frame);
+void hle_d3d9_present_now(void);
+uint32_t hle_d3d9_device(void);
+void hle_d3d9_modes(const int* wh, int n);
+void hle_d3d9_desktop(int w, int h);
+int hle_d3d9_save_png(const char* path);
+extern int fc_hot_real_d3dx;                          /* src/common/hot.c */
+
+static void own_shot(LONG frame, const char* name) {
+    char path[MAX_PATH + 80];
+    if (name) _snprintf(path, sizeof path - 1, "%s\\%s.png", g_shots, name);
+    else _snprintf(path, sizeof path - 1, "%s\\frame_%06ld.png", g_shots, frame);
+    path[sizeof path - 1] = 0;
+    int bad = hle_d3d9_save_png(path) != 0;
+    fprintf(stderr, "[shots] frame %ld -> %s%s\n", frame, path, bad ? " FAILED" : "");
+}
+
+static int own_renderer(void);
 void fc_host_shot(void* dev, const char* name) {
-    if (g_shots[0]) save_shot((IDirect3DDevice9*)dev, 0, name);
+    if (!g_shots[0]) return;
+    if (own_renderer()) own_shot(0, name);
+    else save_shot((IDirect3DDevice9*)dev, 0, name);
 }
 
 static HRESULT g_last_present_hr;
@@ -972,13 +999,14 @@ static DWORD WINAPI desktop_watch(LPVOID unused) {
 /* Vertical sync in a window. Direct3D 9 (and Direct3D 9 on 12) asked to wait
  * for the screen while drawing into a window held every frame for 31 ms on
  * a 120 Hz screen: 32 frames a second, in a window and in a borderless one
- * alike, where the same setting in full screen gave 120. DXVK does it properly by itself. For the other two the
- * device is made without the wait, and Present is followed by a wait for the
- * desktop's next composition (DwmFlush), which is the screen's own beat and
- * tears as little. */
+ * alike, where the same setting in full screen gave 120. So with Windows' own
+ * Direct3D 9 (--renderer d3d9) the device is made without the wait, and
+ * Present is followed by a wait for the desktop's next composition (DwmFlush),
+ * which is the screen's own beat and tears as little. pcrecomp's renderers
+ * wait properly by themselves. */
 static void window_vsync(D3DPRESENT_PARAMETERS* pp) {
     g_window_vsync = 0;
-    if (!pp || !pp->Windowed || !strcmp(fc_host_renderer(), "vulkan")) return;
+    if (!pp || !pp->Windowed) return;
     if (pp->PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE) return;
     pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     g_window_vsync = 1;
@@ -1067,6 +1095,73 @@ static HRESULT WINAPI host_CreateDevice(void* d3d, UINT adapter, DWORD type, HWN
     return hr;
 }
 
+/* ---- pcrecomp's Direct3D 9 -------------------------------------------------------
+ * The same jobs as the wraps above, through the hooks runtime/win32hle's
+ * Direct3D 9 has for a host (on_native32.c): the presentation parameters as
+ * CreateDevice and Reset take them, each Present before its frame is shown
+ * (frames counted, the clock kept running, pictures saved, the settings menu),
+ * and each Present after (the pacing log). There is no device to lose. */
+static void own_swap(uint32_t at, int reset) {
+    D3DPRESENT_PARAMETERS* pp = (D3DPRESENT_PARAMETERS*)(uintptr_t)at;
+    if (reset) fc_menu_close();
+    force_windowed(pp, reset ? "Reset" : "CreateDevice");
+    /* the game's own choice (its OPTION screen's vertical sync): wait for the screen, or not */
+    hle_d3d9_vsync = pp->PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE;
+    g_back_w = (int)pp->BackBufferWidth, g_back_h = (int)pp->BackBufferHeight;
+    fprintf(stderr, "[d3d9] %s %ux%u windowed=%d vertical sync %s at %lu ms\n", reset ? "Reset" : "CreateDevice",
+            pp->BackBufferWidth, pp->BackBufferHeight, pp->Windowed, hle_d3d9_vsync ? "on" : "off", GetTickCount() - g_t0);
+}
+
+/* The settings menu over the game's last frame, as menu_hold does it. The game's other threads (its music)
+ * run on meanwhile: the machine is let go, and the menu's calls into the device (Dear ImGui's Direct3D 9
+ * backend, through the vtable) take it as any call from Windows into guest code does. */
+static void own_menu_hold(void) {
+    void* dev = (void*)(uintptr_t)hle_d3d9_device();
+    LARGE_INTEGER t0, t1;
+    MSG msg;
+    if (!dev) return;
+    QueryPerformanceCounter(&t0);
+    int held = mach_release();
+    fc_menu_open(dev);
+    for (;;) {
+        int quit = 0;
+        while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) { quit = 1; break; }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (quit) { PostQuitMessage((int)msg.wParam); break; }     /* the game's own loop is the one that leaves */
+        if (!fc_menu_frame(dev)) break;
+        mach_enter();
+        hle_d3d9_present_now();
+        mach_leave();
+        Sleep(6);
+    }
+    fc_menu_close();
+    mach_reacquire(held);
+    QueryPerformanceCounter(&t1);
+    if (MEM8(FC_CLOCK_COUNTER)) *(int64_t*)(uintptr_t)FC_CLOCK_LAST += t1.QuadPart - t0.QuadPart;
+    g_pace_last = t1;
+    g_input_rest = 1;
+}
+
+static void own_present(void) {
+    LONG n = InterlockedIncrement(&g_presents);
+    if (n == 1) fprintf(stderr, "[d3d9] first Present\n");
+    if (g_force_active) *(volatile uint8_t*)(uintptr_t)FC_GAME_ACTIVE = 1;
+    if (g_shots[0] && (n == 1 || n % g_shot_every == 0)) own_shot(n, NULL);
+    if (g_shots[0] && g_shot_pending[0]) {
+        own_shot(n, g_shot_pending);
+        g_shot_pending[0] = 0;
+    }
+    if (fc_menu_wanted()) own_menu_hold();
+}
+
+static void own_frame(unsigned frame) {
+    (void)frame;
+    pace_note();
+}
+
 /* ---- native calls that keep the machine ---------------------------------------
  * A frame of this game is about 20,000 calls out of lifted code, nearly all
  * of them short: Direct3D state and draw calls, D3DX vector maths, the heap,
@@ -1100,32 +1195,30 @@ static void fast_imports(void) {
 }
 
 /* ---- the renderer ---------------------------------------------------------------
- * The game draws through Direct3D 9 and nothing else, and what stands behind
- * `Direct3DCreate9` is the host's choice (--renderer):
+ * The game draws through Direct3D 9 and nothing else. What answers it is
+ * pcrecomp's own Direct3D 9 (runtime/win32hle: the one the Linux, Switch and
+ * PlayStation 5 builds draw with) on one of pcrecomp's own backends
+ * (runtime/gfx), drawing into the game's window: [Recomp] Renderer, or
+ * --renderer for one run.
  *
- *   d3d9    Windows' own Direct3D 9.
- *   vulkan  DXVK, which implements Direct3D 9 on Vulkan: its 32-bit d3d9.dll,
- *           loaded from the dxvk folder beside this exe. Nothing is put beside
- *           the game, and no other program sees it.
- *   d3d12   Direct3D 9 on Direct3D 12, which Windows 10 and later carry
- *           (Direct3DCreate9On12).
+ *   vulkan  Vulkan (the default)
+ *   d3d12   Direct3D 12
  *
- * The game's import of Direct3DCreate9 is a shim that asks the chosen one.
- * D3DX is the system's in every case: it only ever talks to the device it is
- * given. A renderer that is not there falls back to Direct3D 9, with a line
- * in the log saying so. */
-enum { RENDERER_D3D9, RENDERER_VULKAN, RENDERER_D3D12 };
-static const char* const k_renderer_names[] = { "Direct3D 9", "Vulkan (DXVK)", "Direct3D 12 (D3D9On12)" };
-static int g_renderer = RENDERER_D3D9;
-static d3d_create9_t g_create9, g_system_create9;
+ * The game's imports of Direct3DCreate9 and of D3DX are bound to it, so
+ * Windows' d3d9.dll and d3dx9_43.dll are not loaded at all. --renderer d3d9
+ * draws with Windows' own Direct3D 9 and D3DX instead, as the original did,
+ * for a test to hold the pictures against: it is not a setting, and nothing
+ * falls back to it. */
+enum { RENDERER_VULKAN, RENDERER_D3D12, RENDERER_D3D9 };
+static const char* const k_renderer_names[] = { "Vulkan", "Direct3D 12", "Windows' Direct3D 9 (for comparison)" };
+static const char* const k_renderer_words[] = { "vulkan", "d3d12", "d3d9" };
+static int g_renderer = RENDERER_VULKAN;
+static d3d_create9_t g_create9;
 static HMODULE g_system_d3d9;
 
-static void* WINAPI create9_on12(UINT sdk) {
-    typedef void* (WINAPI* on12_t)(UINT, D3D9ON12_ARGS*, UINT);
-    on12_t f = g_system_d3d9 ? (on12_t)(void*)GetProcAddress(g_system_d3d9, "Direct3DCreate9On12") : NULL;
-    D3D9ON12_ARGS args = { 0 };
-    args.Enable9On12 = TRUE;
-    return f ? f(sdk, &args, 1) : NULL;
+static int own_renderer(void) { return g_renderer != RENDERER_D3D9; }
+static int renderer_named(const char* r) {
+    return !_stricmp(r, "d3d12") || !_stricmp(r, "dx12") ? RENDERER_D3D12 : !_stricmp(r, "d3d9") ? RENDERER_D3D9 : RENDERER_VULKAN;
 }
 
 static void shim_Direct3DCreate9(void) {
@@ -1133,46 +1226,13 @@ static void shim_Direct3DCreate9(void) {
     RET(1);
 }
 
-/* DXVK's d3d9.dll: in a dxvk folder beside the exe, or beside the build
- * folder in a checkout. Its folder, or "" if there is none. */
-static const char* dxvk_folder(void) {
-    static char dir[MAX_PATH];
-    char exe[MAX_PATH], path[MAX_PATH + 16];
-    GetModuleFileNameA(NULL, exe, MAX_PATH);
-    char* cut = strrchr(exe, '\\');
-    if (cut) *cut = 0;
-    for (int up = 0; up < 2; up++) {
-        _snprintf(dir, sizeof dir - 1, "%s\\%sdxvk", exe, up ? "..\\" : "");
-        dir[sizeof dir - 1] = 0;
-        _snprintf(path, sizeof path - 1, "%s\\d3d9.dll", dir);
-        path[sizeof path - 1] = 0;
-        if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return dir;
-    }
-    return "";
-}
-/* Its log and shader cache are kept in that folder too, not in the game's. */
-static HMODULE load_dxvk(void) {
-    const char* dir = dxvk_folder();
-    char path[MAX_PATH + 16];
-    if (!dir[0]) return NULL;
-    SetEnvironmentVariableA("DXVK_LOG_PATH", dir);
-    SetEnvironmentVariableA("DXVK_STATE_CACHE_PATH", dir);
-    _snprintf(path, sizeof path - 1, "%s\\d3d9.dll", dir);
-    path[sizeof path - 1] = 0;
-    return LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-}
-
-const char* fc_host_renderer(void) {
-    static const char* const words[] = { "d3d9", "vulkan", "d3d12" };
-    return words[g_renderer];
-}
-int fc_host_has_dxvk(void) { return dxvk_folder()[0] != 0; }
+const char* fc_host_renderer(void) { return k_renderer_words[g_renderer]; }
 
 /* The port's own settings are in the game's settings file, in a section of
  * their own, so that there is one file to edit:
  *
  *     [Recomp]
- *     Renderer=d3d9        d3d9, vulkan or d3d12
+ *     Renderer=vulkan      vulkan or d3d12 (what older builds wrote, d3d9 or dxvk, is vulkan)
  *     Fps=120              frames a second; 0 = no limit (also the game's OPTION screen's Frame Rate)
  *     Borderless=0         1: with WindowMode=1, a window without a frame that covers the screen
  *     Mouse=1              0: no pointer, and the mouse does nothing in the game
@@ -1219,7 +1279,7 @@ static void settings_put(const char* key, unsigned long value, char* said, size_
     strncat(said, key, size - strlen(said) - 1);
 }
 
-static void settings_screen(IDirect3D9* d3d) {
+static void settings_screen(IDirect3D9* d3d) {      /* d3d NULL: pcrecomp's own (one adapter, an identifier of zeros) */
     const wchar_t* path = g_settings_file;
     D3DADAPTER_IDENTIFIER9 id;
     wchar_t dir[MAX_PATH + 40];
@@ -1233,9 +1293,10 @@ static void settings_screen(IDirect3D9* d3d) {
     int height = (int)GetPrivateProfileIntW(L"Video", L"HeightDX9", -1, path);
     DWORD card = (DWORD)GetPrivateProfileIntW(L"Video", L"DeviceIDDX9", 0, path);
     if (mode == -1) mode = (int)GetPrivateProfileIntW(L"Video", L"ScreenModeDX9", -1, path);
-    UINT count = IDirect3D9_GetAdapterCount(d3d);
+    UINT count = d3d ? IDirect3D9_GetAdapterCount(d3d) : 1;
     UINT a = adapter >= 0 && (UINT)adapter < count ? (UINT)adapter : 0;
-    if (FAILED(IDirect3D9_GetAdapterIdentifier(d3d, a, 0, &id))) return;
+    memset(&id, 0, sizeof id);
+    if (d3d && FAILED(IDirect3D9_GetAdapterIdentifier(d3d, a, 0, &id))) return;
     if (adapter == (int)a && device >= 0 && mode != -1 && rate >= 0 && card == id.DeviceId && width > 0 && height > 0) return;
 
     wcsncpy(dir, path, MAX_PATH + 39);
@@ -1271,8 +1332,7 @@ static void recomp_settings(void) {
     fprintf(stderr, "[settings] %ls\n", path);
     wcscpy(g_settings_file, path);
     if (!g_renderer_given && GetPrivateProfileStringW(L"Recomp", L"Renderer", L"", text, 32, path))
-        g_renderer = !_wcsicmp(text, L"vulkan") || !_wcsicmp(text, L"dxvk") ? RENDERER_VULKAN
-                   : !_wcsicmp(text, L"d3d12") || !_wcsicmp(text, L"dx12") ? RENDERER_D3D12 : RENDERER_D3D9;
+        g_renderer = !_wcsicmp(text, L"d3d12") || !_wcsicmp(text, L"dx12") ? RENDERER_D3D12 : RENDERER_VULKAN;
     if (!g_fps_given) {
         int fps = (int)GetPrivateProfileIntW(L"Recomp", L"Fps", (INT)-2, path);
         if (fps >= 0) g_fps_limit = fps, g_fps_kept = 1;
@@ -1287,43 +1347,59 @@ static void recomp_settings(void) {
             fprintf(stderr, "[settings] RecompLauncher's Big Picture mode: a window covers the screen\n");
         }
     }
-    /* Direct3D 9 on 12 draws nothing into a window here: the game runs, its back buffer is right, and the
-     * window stays black (a borderless one shows what was behind it). In full screen it is fine. Until that
-     * is understood, a window is Direct3D 9's. An unattended run, whose window nobody sees, keeps what it
-     * was asked for: its pictures are the back buffer's. */
-    if (g_renderer == RENDERER_D3D12 && !g_unattended && GetPrivateProfileIntW(L"Video", L"WindowMode", 1, path) != 0) {
-        fprintf(stderr, "[renderer] Direct3D 12 shows nothing in a window (full screen only, for now): Direct3D 9 instead\n");
-        g_renderer = RENDERER_D3D9;
+    /* Full screen is a window that covers the screen: pcrecomp's renderers have no display mode of their own
+     * to switch to, and the game's picture, of the size its settings say, is scaled to the screen as it is
+     * shown. Alt+Tab is then an ordinary change of window, with no device to lose. */
+    if (own_renderer() && !g_borderless && GetPrivateProfileIntW(L"Video", L"WindowMode", 1, path) == 0) {
+        g_borderless = 1;
+        fprintf(stderr, "[settings] full screen: a window that covers the screen\n");
     }
     if (g_borderless) fprintf(stderr, "[settings] a borderless window\n");
     if (g_mouse_off) fprintf(stderr, "[settings] the mouse is off\n");
 }
 
+/* Windows' own Direct3D 9 (--renderer d3d9), wrapped as before. */
 static int wrap_d3d9(void) {
-    void* d3d = NULL;
     g_system_d3d9 = LoadLibraryA("d3d9.dll");
-    g_system_create9 = g_system_d3d9 ? (d3d_create9_t)(void*)GetProcAddress(g_system_d3d9, "Direct3DCreate9") : NULL;
-    g_create9 = g_system_create9;
-    if (g_renderer == RENDERER_VULKAN) {
-        HMODULE m = load_dxvk();
-        d3d_create9_t f = m ? (d3d_create9_t)(void*)GetProcAddress(m, "Direct3DCreate9") : NULL;
-        if (f && (d3d = f(D3D_SDK_VERSION)) != NULL) { g_create9 = f; fast_module(m); }
-        else fprintf(stderr, "[renderer] Vulkan was asked for, but %s: using Direct3D 9\n",
-                     m ? "DXVK could not start (no Vulkan driver?)" : "there is no dxvk\\d3d9.dll beside the exe");
-    } else if (g_renderer == RENDERER_D3D12) {
-        if ((d3d = create9_on12(D3D_SDK_VERSION)) != NULL) g_create9 = create9_on12;
-        else fprintf(stderr, "[renderer] Direct3D 12 was asked for, but this Windows has no Direct3D 9 on 12: using Direct3D 9\n");
-    }
-    if (!d3d) {
-        g_renderer = RENDERER_D3D9;
-        d3d = g_create9 ? g_create9(D3D_SDK_VERSION) : NULL;
-    }
+    g_create9 = g_system_d3d9 ? (d3d_create9_t)(void*)GetProcAddress(g_system_d3d9, "Direct3DCreate9") : NULL;
+    void* d3d = g_create9 ? g_create9(D3D_SDK_VERSION) : NULL;
     if (!d3d) { fprintf(stderr, "cannot create Direct3D 9\n"); return 1; }
     settings_screen((IDirect3D9*)d3d);
     fast_module(g_system_d3d9);
+    fc_hot_real_d3dx = 1;
     fprintf(stderr, "[renderer] %s\n", k_renderer_names[g_renderer]);
     patch_slot(d3d, 16, (void*)host_CreateDevice, (void**)&g_real_createdev);
     ((ULONG (WINAPI*)(void*))(*(void***)d3d)[2])(d3d);            /* Release; the vtable stays */
+    return 0;
+}
+
+/* pcrecomp's own: the hooks set, the display's sizes told, the settings' screen keys made its. */
+static int own_d3d9(void) {
+    static int wh[2 * 64];
+    int n = 0;
+    DEVMODEW dm;
+    memset(&dm, 0, sizeof dm);
+    dm.dmSize = sizeof dm;
+    for (DWORD i = 0; n < 64 && EnumDisplaySettingsW(NULL, i, &dm); i++) {
+        int w = (int)dm.dmPelsWidth, h = (int)dm.dmPelsHeight, k = n;
+        if (dm.dmBitsPerPel != 32 || w < 640 || h < 480) continue;
+        for (int m = 0; m < n; m++) if (wh[2 * m] == w && wh[2 * m + 1] == h) k = -1;
+        if (k < 0) continue;
+        while (k > 0 && (wh[2 * (k - 1)] > w || (wh[2 * (k - 1)] == w && wh[2 * (k - 1) + 1] > h))) {   /* smallest first */
+            wh[2 * k] = wh[2 * (k - 1)], wh[2 * k + 1] = wh[2 * (k - 1) + 1];
+            k--;
+        }
+        wh[2 * k] = w, wh[2 * k + 1] = h, n++;
+    }
+    if (n) hle_d3d9_modes(wh, n);
+    if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm)) hle_d3d9_desktop((int)dm.dmPelsWidth, (int)dm.dmPelsHeight);
+    hle_d3d9_renderer = k_renderer_words[g_renderer];
+    hle_d3d9_host_window = 1;
+    hle_d3d9_swap_hook = own_swap;
+    hle_d3d9_present_hook = own_present;
+    hle_d3d9_frame_hook = own_frame;
+    settings_screen(NULL);
+    fprintf(stderr, "[renderer] %s, pcrecomp's own Direct3D 9 (%d display modes)\n", k_renderer_names[g_renderer], n);
     return 0;
 }
 
@@ -1362,7 +1438,8 @@ static int session_mute(BOOL mute) {
 }
 
 static native32_shim_t g_shims[] = {
-    /* the seven D3DX entries stay first: main() drops them if D3DX is not there to call */
+    /* the seven D3DX entries and Direct3DCreate9 stay first: main() drops the D3DX ones if D3DX is not
+     * there to call, and all eight for pcrecomp's own Direct3D 9 (own_shims) */
     { "D3DXMatrixMultiply", shim_D3DXMatrixMultiply },
     { "D3DXVec3TransformCoord", shim_D3DXVec3TransformCoord },
     { "D3DXMatrixTranspose", shim_D3DXMatrixTranspose },
@@ -1398,6 +1475,22 @@ static native32_shim_t g_shims[] = {
     { "keybd_event", shim_keybd_event },
     { "MessageBoxW", shim_MessageBoxW },
 };
+
+/* The import table's shims with pcrecomp's Direct3D 9 and D3DX in it: theirs first, then the host's own
+ * without the eight that stand for Windows' (seven D3DX functions and Direct3DCreate9). */
+static native32_shim_t* own_shims(int* count) {
+    const int host_skip = 8, nhost = (int)(sizeof g_shims / sizeof g_shims[0]) - host_skip;
+    int a = 0, b = 0, k = 0;
+    while (win32hle_d3d9[a].name) a++;
+    while (win32hle_d3dx9[b].name) b++;
+    native32_shim_t* all = (native32_shim_t*)calloc((size_t)(a + b + nhost), sizeof *all);
+    if (!all) return NULL;
+    for (int i = 0; i < a; i++) all[k].name = win32hle_d3d9[i].name, all[k++].fn = win32hle_d3d9[i].fn;
+    for (int i = 0; i < b; i++) all[k].name = win32hle_d3dx9[i].name, all[k++].fn = win32hle_d3dx9[i].fn;
+    for (int i = 0; i < nhost; i++) all[k++] = g_shims[host_skip + i];
+    *count = k;
+    return all;
+}
 
 /* ---- diagnostics ---------------------------------------------------------
  * --probe VA (repeatable): report indirect calls to VA -- a virtual method or
@@ -1625,10 +1718,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--active")) g_force_active = 1;
         else if (!strcmp(argv[i], "--silent")) g_silent = 1;
         else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) {
-            const char* r = argv[++i];
             g_renderer_given = 1;
-            g_renderer = !_stricmp(r, "vulkan") || !_stricmp(r, "dxvk") ? RENDERER_VULKAN
-                       : !_stricmp(r, "d3d12") || !_stricmp(r, "dx12") ? RENDERER_D3D12 : RENDERER_D3D9;
+            g_renderer = renderer_named(argv[++i]);
         }
         else if (!strcmp(argv[i], "--fps") && i + 1 < argc) g_fps_limit = atoi(argv[++i]), g_fps_given = 1;
         else if (!strcmp(argv[i], "--original-limiter")) g_fps_limit = -1, g_fps_given = 1;
@@ -1657,7 +1748,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--callbacks")) native32_trace_callbacks = 1;
         else {
             printf("usage: trails [--dry-run] [--game[=]DIR] [--savedir[=]DIR] [--unattended] [--active] [--silent]\n"
-                   "              [--renderer d3d9|vulkan|d3d12] [--mods DIR] [--voice-log]\n"
+                   "              [--renderer vulkan|d3d12|d3d9] [--mods DIR] [--voice-log]\n"
                    "              [--fps N (0 = no limit; default 120)] [--original-limiter]\n"
                    "              [--shots DIR] [--shot-every N] [--script FILE] [--watchdog S]\n"
                    "              [--profile FILE] [--frame-times FILE]\n"
@@ -1760,12 +1851,16 @@ int main(int argc, char** argv) {
         const char* grab = getenv("TRAILS_MENU_GRAB");
         if (grab && atoi(grab) > 0) fc_menu_grab_after(atoi(grab), strstr(grab, ",set") != NULL);
     }
-    if (wrap_d3d9()) return 1;
+    if (own_renderer() ? own_d3d9() : wrap_d3d9()) return 1;
     uint32_t span = native32_map(exe_full, FC_IMAGE_BASE);
     if (!span) { fprintf(stderr, "cannot map %s at 0x%08X\n", exe_full, FC_IMAGE_BASE); return 1; }
     printf("  mapped %s: 0x%08X-0x%08X\n", FC_EXE, FC_IMAGE_BASE, FC_IMAGE_BASE + span);
     g_resources = LoadLibraryExA(exe_full, NULL, LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE);
-    {
+    if (own_renderer()) {
+        int n = 0;
+        native32_shim_t* all = own_shims(&n);
+        if (!all || native32_bind(FC_IMAGE_BASE, all, n)) return 1;
+    } else {
         int skip = d3dx_direct() ? 0 : 7;       /* without D3DX to call, its imports bind as usual (and fail there) */
         if (native32_bind(FC_IMAGE_BASE, g_shims + skip, (int)(sizeof g_shims / sizeof g_shims[0]) - skip)) return 1;
     }

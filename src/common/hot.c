@@ -59,8 +59,9 @@
  *               D3DX arithmetic (hle_d3dx_matrix_multiply) and the game's own
  *               sinf (0x00524D15, lifted) so that every bit comes out as the
  *               calls would make it; where D3DX is a real DLL (the Windows
- *               host), the original runs. With FC_HOT_CHECK the memory it
- *               writes is compared, not only eax.
+ *               host's comparison renderer: fc_hot_real_d3dx), the original
+ *               runs. With FC_HOT_CHECK the memory it writes is compared, not
+ *               only eax.
  */
 #if defined(__GNUC__)
 #pragma GCC optimize ("fp-contract=off")   /* a multiply and an add stay two roundings, as SSE does them */
@@ -385,7 +386,8 @@ void fc_wrap_00465400(void) {
 
 /* ---- 0x00467740: a depth-sorted triangle ------------------------------------------ */
 void fc_orig_00467740(void);
-#if defined(HLE_WITH_D3D9)
+/* FC_OWN_D3DX: the Windows host, whose D3DX is pcrecomp's too (unless fc_hot_real_d3dx) */
+#if defined(HLE_WITH_D3D9) || defined(FC_OWN_D3DX)
 void hle_d3dx_matrix_multiply(float* r, const float* a, const float* b);
 void sub_00524D15(void);                            /* the game's sinf, SSE2: xmm0 in, xmm0 out */
 
@@ -531,10 +533,11 @@ static int triangle_written(written* w) {
 }
 #endif
 
+int fc_hot_real_d3dx;                               /* a host whose D3DX is Windows' own sets it */
 void fc_wrap_00467740(void) {
-#if defined(HLE_WITH_D3D9)
+#if defined(HLE_WITH_D3D9) || defined(FC_OWN_D3DX)
     static hot_check c = { "0x00467740", 0, 0 };
-    if (off()) { fc_orig_00467740(); return; }
+    if (off() || fc_hot_real_d3dx) { fc_orig_00467740(); return; }
     uint32_t self = g_ecx, esp = g_esp;
     uint32_t m = get32(esp + 4), in = get32(esp + 8), mat = get32(esp + 12), order = get32(esp + 16), flags = MEM16(esp + 20);
     if (!checking()) {
