@@ -1450,3 +1450,42 @@ on Linux (headless) a new folder, 2560x1440 alone and a Windows PC's
 picked) is read: 1600 by 900, anti-aliasing 2x, 60 frames a second, the
 mouse off, the logo skipped; and read back, each setting shows what was
 picked.
+
+## 30. Windows on the port's own renderers
+
+Until here the Windows program gave the game Windows' own Direct3D 9, and its
+two other renderers were other people's: Vulkan was DXVK's `d3d9.dll`, put
+beside the exe by the player, and Direct3D 12 was Microsoft's Direct3D 9 on
+12 (`Direct3DCreate9On12`), which drew nothing into a window, so a window
+fell back to Direct3D 9 (sections 11 and 21). The other builds already drew with
+pcrecomp's own Direct3D 9 (`runtime/win32hle`) on its own backends
+(`runtime/gfx`: OpenGL ES and Vulkan on Linux, Vulkan on the PlayStation 5).
+
+Now Windows does too. The game's `Direct3DCreate9` and its 33 D3DX imports
+are bound to win32hle's Direct3D 9 and D3DX, which run inside the native32
+host (`pcrecomp/runtime/win32hle/on_native32.c`): guest addresses are the
+host's own in a 32-bit process, so the front end needs only a shim registry,
+a heap, COM's bookkeeping and a clock from its surroundings. A COM method is
+a shim like an import (`native32_add_shim`); lifted code calls it directly,
+and Windows' code (the settings menu's Dear ImGui backend, which draws
+through the same device) reaches it through native32's exception handler,
+as a window procedure is reached. The Vulkan backend draws into the game's
+own window (`GFX_VULKAN_WIN32`: a Win32 surface on its HWND, `vulkan-1.dll`
+loaded from the system folder, no SDL). Windows' `d3d9.dll` and
+`d3dx9_43.dll` are not loaded at all.
+
+What the host did through wrapped vtables (frames counted, the clock kept
+running, pictures saved, the settings menu, the pacing log) it now does
+through hooks the front end has for a host: the presentation parameters as
+`CreateDevice` and `Reset` take them, each `Present` before and after. There
+is no device to lose, and full screen is a window that covers the screen,
+the game's picture scaled to it. `--renderer d3d9` still runs on Windows' own
+Direct3D 9 and D3DX, for holding pictures against; it is not a setting and
+nothing falls back to it. The native depth-sorted triangle (0x00467740,
+section 26), kept off on Windows while D3DX was Windows' own, now runs there
+too.
+
+Checked unattended from an empty Saved Games folder: the logo movie, the
+title, the settings menu over it (`TRAILS_MENU_GRAB`) and a scripted new
+game into the first rooms all draw as on Linux, at the 120 frames a second
+limit, the main thread at about 1.5 to 2 ms a frame.

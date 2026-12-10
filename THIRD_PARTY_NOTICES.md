@@ -12,6 +12,18 @@
 
 ## Linked into a build, not in this repository
 
+The Windows build fetches and links these when it is configured (CMake's
+FetchContent; `pcrecomp/cmake/pcrecomp_d3d9_native32.cmake` has the
+versions), so `trails.exe` carries their licences:
+
+- **glslang** ([KhronosGroup/glslang](https://github.com/KhronosGroup/glslang)):
+  BSD 3-Clause, with parts under other permissive licences; its
+  `LICENSE.txt` has them all.
+- **SPIRV-Cross** ([KhronosGroup/SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)):
+  Apache License 2.0.
+- **Vulkan-Headers** ([KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)),
+  at build time only: Apache License 2.0 or MIT.
+
 The Linux and Switch builds link these libraries, from the system or from
 devkitPro's portlibs. A program built with them carries their licences:
 
@@ -26,8 +38,6 @@ devkitPro's portlibs. A program built with them carries their licences:
 
 ## Used if you put it there, not in this repository
 
-- **DXVK**'s 32-bit `d3d9.dll`, in a `dxvk` folder beside the Windows exe,
-  for `--renderer vulkan` (zlib License).
 - **SoraVoice** ([ZhenjianYang/SoraVoice](https://github.com/ZhenjianYang/SoraVoice)),
   installed in the game's folder: its voice scripts and files are read as
   they are. Its DLL is not loaded.

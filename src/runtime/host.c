@@ -764,6 +764,7 @@ static void save_shot(IDirect3DDevice9* dev, LONG frame, const char* name) {
 typedef struct { const char* name; recomp_func_t fn; } hle_shim_t;
 extern const hle_shim_t win32hle_d3d9[], win32hle_d3dx9[];
 extern const char* hle_d3d9_renderer;
+extern const char* hle_d3d9_cache_dir;
 extern int hle_d3d9_host_window, hle_d3d9_vsync;
 extern void (*hle_d3d9_swap_hook)(uint32_t pp, int reset);
 extern void (*hle_d3d9_present_hook)(void);
@@ -1395,6 +1396,19 @@ static int own_d3d9(void) {
     if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm)) hle_d3d9_desktop((int)dm.dmPelsWidth, (int)dm.dmPelsHeight);
     hle_d3d9_renderer = k_renderer_words[g_renderer];
     hle_d3d9_host_window = 1;
+    {   /* compiled shaders, kept between runs: the local application data, not the Saved Games folder (which
+         * RecompLauncher copies to the cloud) */
+        static const GUID k_local_app_data = { 0xF1B32785, 0x6FBA, 0x4FCF, { 0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91 } };
+        static char cache[MAX_PATH];
+        PWSTR local = NULL;
+        if (SUCCEEDED(SHGetKnownFolderPath(&k_local_app_data, 0, NULL, &local)) && local) {
+            _snprintf(cache, sizeof cache - 1, "%ls\\trails-fc-recomp\\shaders", local);
+            if (SHCreateDirectoryExA(NULL, cache, NULL) == ERROR_SUCCESS || GetLastError() == ERROR_ALREADY_EXISTS ||
+                GetFileAttributesA(cache) != INVALID_FILE_ATTRIBUTES)
+                hle_d3d9_cache_dir = cache;
+        }
+        CoTaskMemFree(local);
+    }
     hle_d3d9_swap_hook = own_swap;
     hle_d3d9_present_hook = own_present;
     hle_d3d9_frame_hook = own_frame;

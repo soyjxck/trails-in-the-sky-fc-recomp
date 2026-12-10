@@ -35,7 +35,12 @@ build\trails.exe
 The catalog takes about two minutes, the lift one, the build five. The seed
 file matters: without it the catalog splits some functions in two and the
 game runs wrong (bringup.md, 8). `tools\build.cmd` builds into `build\`
-(`BUILD_DIR` names another folder).
+(`BUILD_DIR` names another folder). The first configure of a build folder
+fetches glslang, SPIRV-Cross and the Vulkan headers from GitHub and builds
+them with the program (the renderers make their shaders as the game runs);
+to build without the network, point `FETCHCONTENT_SOURCE_DIR_PCRECOMP_GLSLANG`
+(and `_SPIRV_CROSS`, `_VULKAN_HEADERS`) at checkouts of the tags
+`pcrecomp/cmake/pcrecomp_d3d9_native32.cmake` names.
 
 `trails.exe` finds the game where `--game DIR` says, in `Trails in the Sky
 FC` in the working directory, in its own folder (put beside
@@ -54,7 +59,7 @@ copy's; `recomplauncher.json` has the launcher's words for them. Its options:
 | `--mods DIR` | mods as loose files (default: a `mods` folder beside the exe; `src/mods/vfs.c` has the layout) |
 | `--voice-log` | say each voiced line and its file as it is spoken |
 | `--savedir DIR` | use DIR as the Saved Games folder, leaving your own saves and settings alone |
-| `--renderer d3d9`, `vulkan`, `d3d12` | what draws: Windows' Direct3D 9, Vulkan (DXVK's 32-bit `d3d9.dll` in a `dxvk` folder beside the exe), or Direct3D 12 |
+| `--renderer vulkan`, `d3d12`, `d3d9` | what draws: pcrecomp's own Direct3D 9 on its Vulkan (the default) or Direct3D 12 backend; `d3d9` is Windows' own Direct3D 9 and D3DX, the original's way, for holding pictures against (not a setting) |
 | `--fps N` | frames a second: 30, 60, 120, 144... (default 120; 0 = no limit; above 125, the game's own ceiling, it runs on shorter time steps than it was made for) |
 | `--unattended` | for tests: window off screen and never activated, a private mouse pointer, Direct3D kept windowed |
 | `--active` | keep the game's clock running while its window is not the active one |

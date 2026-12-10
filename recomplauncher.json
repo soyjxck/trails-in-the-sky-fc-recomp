@@ -73,13 +73,12 @@
     },
     {
       "id": "renderer", "label": "Renderer", "group": "Display",
-      "help": "Windows only. Vulkan needs DXVK's 32-bit d3d9.dll in a dxvk folder beside trails.exe (Open Program Folder). Direct3D 12 shows nothing in a window yet, so a window keeps Direct3D 9.",
+      "help": "Windows only: the port's own renderers. Vulkan, or Direct3D 12; when the one picked cannot start on this PC, the other is used.",
       "choices": [
-        { "label": "Direct3D 9", "set": { "Recomp/Renderer": "d3d9" } },
-        { "label": "Vulkan (DXVK)", "set": { "Recomp/Renderer": "vulkan" } },
+        { "label": "Vulkan", "set": { "Recomp/Renderer": "vulkan" } },
         { "label": "Direct3D 12", "set": { "Recomp/Renderer": "d3d12" } }
       ],
-      "defaults": { "Recomp/Renderer": "d3d9" }
+      "defaults": { "Recomp/Renderer": "vulkan" }
     },
     {
       "id": "fps", "label": "Frame Rate", "group": "Display",
@@ -182,7 +181,7 @@
     },
     {
       "id": "program", "label": "Open Program Folder",
-      "help": "trails.log there is the last run's log. A dxvk folder with DXVK's 32-bit d3d9.dll goes there for the Vulkan renderer.",
+      "help": "trails.log there is the last run's log.",
       "open": "logs"
     }
   ],
@@ -192,10 +191,10 @@
   },
   "looks": {
     "allowed": false,
-    "reason": "The port is a 32-bit program that draws through Direct3D 9, Vulkan (DXVK) or Direct3D 12 by its own choice; screen filters have not been tried with it."
+    "reason": "The port draws with its own Vulkan or Direct3D 12 renderer into the game's window; screen filters have not been tried with it."
   },
   "system": {
-    "windows": { "version": "10", "graphics": { "d3d9": "9.0" } },
+    "windows": { "version": "10", "graphics": { "vulkan": "1.3", "d3d12": "12" } },
     "linux": { "glibc": "2.38" }
   }
 }

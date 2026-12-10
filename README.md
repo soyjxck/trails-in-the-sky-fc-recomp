@@ -131,7 +131,7 @@ own:
 
 | key | |
 |---|---|
-| `Renderer` | `d3d9` (the default), `vulkan` (needs DXVK's 32-bit `d3d9.dll` in a `dxvk` folder beside `trails.exe`) or `d3d12` |
+| `Renderer` | `vulkan` (the default) or `d3d12`: the port's own renderers (if the one set cannot start, the other is used) |
 | `Fps` | frames a second, 0 for no limit (default 120): the same setting as Frame Rate in the OPTION screen |
 | `Borderless` | 1, with `WindowMode=1`: a window without a frame that covers the screen |
 | `Mouse` | 0: no pointer, and the mouse does nothing (for a pad or the keyboard alone) |
@@ -144,8 +144,8 @@ in `args.txt` beside `trails.nro`, on one line (`--fps 30`, `--voice-log`).
 
 ## Known problems
 
-- Direct3D 12 shows nothing in a window (the game runs; full screen is
-  fine), so a window always uses Direct3D 9.
+- Anti-aliasing (the setting) does nothing yet on Windows: the port's
+  renderers do not multisample so far.
 - The busiest scenes run below 60 frames a second on a Switch.
 
 ## Building from source
@@ -167,7 +167,7 @@ translation.
 The code in this repository is under the [MIT License](LICENSE). It builds on
 pcrecomp (MIT) and includes Dear ImGui (MIT); see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which also lists what the
-Linux and Switch programs are linked with.
+Windows, Linux and Switch programs are linked with.
 
 ## Credits
 
@@ -181,7 +181,8 @@ Linux and Switch programs are linked with.
   menu.
 - [SoraVoice](https://github.com/ZhenjianYang/SoraVoice) by ZhenjianYang:
   the voice mod whose files the port reads and plays itself.
-- [DXVK](https://github.com/doitsujin/dxvk): the Vulkan renderer, if you put
-  its `d3d9.dll` beside the exe.
+- [glslang](https://github.com/KhronosGroup/glslang) and
+  [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) by the Khronos
+  Group: the shaders of the Vulkan and Direct3D 12 renderers.
 - [devkitPro](https://devkitpro.org) and libnx: the Switch toolchain, and
   Ryujinx, where the Switch build was brought up before it met a console.
