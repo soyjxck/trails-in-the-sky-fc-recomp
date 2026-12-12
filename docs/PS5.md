@@ -5,9 +5,9 @@ with an `eboot.bin` that the home screen starts. It is the same lifted game
 and the same host as on Linux and the Switch, drawing with Vulkan through
 the console's own GPU driver.
 
-**State: new, and not yet run on a console.** It builds, links and passes
-the console link checks. What it does on real hardware is still to be seen:
-read `trails.log` (below) after a first run.
+**State: early.** It starts and plays on a console, but it has not been
+played far there yet. If something goes wrong, `trails.log` (below) says
+what happened.
 
 ## What you need
 
@@ -47,8 +47,9 @@ scaled to the screen.
 
 ## Options
 
-There is no command line. The options the PC build takes on its command
-line are read from `args.txt` in the title's folder
+There is no command line. The options the Linux program takes on its
+command line (`trails-portable --help` lists them) are read from `args.txt`
+in the title's folder
 (`/data/homebrew/PPSA94100/args.txt`), on one line or several:
 
 | Option | What |

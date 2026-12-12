@@ -1076,8 +1076,8 @@ static void usage(void) {
     fprintf(stderr,
         "usage: trails-portable [options] [path to ed6_win_DX9.exe]\n"
         "  the game's folder is the working directory; with no path, the game is looked for there and\n"
-        "  then beside this program. On the Switch the options are read from args.txt beside it.\n"
-        "  An option's value can also follow it after =: --game=DIR.\n"
+        "  then beside this program. On the Switch and the PS5 the options are read from args.txt beside it.\n"
+        "  --game and --saves (--savedir) also take their value after =: --game=DIR.\n"
         "  --game DIR           the game's folder, which becomes the working directory\n"
         "  --saves DIR          the game's Saved Games folder (default: save); also --savedir\n"
         "  --fps N              frames a second (0 = no limit); also the game's Frame Rate option\n"
@@ -1103,6 +1103,7 @@ static void usage(void) {
         "  --read-quarter       read pictures back a quarter at a time (in-game pictures under Ryujinx)\n"
         "  --d3d-log            list render targets, viewports and what is read back\n"
         "  --renderer NAME      gles (the default) or vulkan (where built with it)\n"
+        "  --display WxH        the PS5's display mode: 3840x2160, 2560x1440 or 1920x1080\n"
         "  --audio-out FILE     write everything the game's mixer puts out to a WAV file\n"
         "  --trace PREFIX       list every call out whose name starts so (IDirect3D...)\n"
         "  --imports            list the imports with no answer and stop\n");
@@ -1268,7 +1269,8 @@ static int fc_main(int argc, char** argv) {
         /* the game's functions done natively (src/common/hot.c): each answer checked against the original, or none */
         else if (!strcmp(argv[i], "--hot-check")) setenv("FC_HOT_CHECK", "1", 1);
         else if (!strcmp(argv[i], "--no-hot")) setenv("FC_HOT_OFF", "1", 1);
-        else if (argv[i][0] == '-') fprintf(stderr, "[host] %s is not an option here: left out (docs/building.md lists them)\n", argv[i]);
+        else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { usage(); return 0; }
+        else if (argv[i][0] == '-') fprintf(stderr, "[host] %s is not an option here: left out (--help lists them)\n", argv[i]);
         else exe = argv[i];
     }
 #ifdef FC_CONSOLE

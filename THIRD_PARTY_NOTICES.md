@@ -30,11 +30,19 @@ devkitPro's portlibs. A program built with them carries their licences:
 - SDL2 and SDL2_ttf (zlib License), with FreeType (FreeType License);
 - Mesa, as libEGL, libGLESv2 and libglapi (MIT License), on the Switch;
 - libvorbis and libogg (BSD 3-Clause License);
+- on Linux, in a build with the Vulkan renderer: the Vulkan loader (Apache
+  License 2.0), glslang (BSD 3-Clause and others) and SPIRV-Tools (Apache
+  License 2.0);
 - FFmpeg's libavformat, libavcodec, libswscale, libswresample and libavutil
   (GNU LGPL 2.1 or later, or the GPL where a build of it enables GPL parts;
   check the one you link), with dav1d (BSD 2-Clause), bzip2 and zlib, for
   the movies;
 - libnx (ISC License), on the Switch.
+
+The PlayStation 5 build links the PS5 payload SDK's platform layer and
+PS5_Vulkan's start-up code (GPL-3.0), Mesa's RADV (MIT) and the libraries
+`pcrecomp/ports/ps5/build-deps.sh` builds; [docs/PS5.md](docs/PS5.md) says
+what that means for a build that is handed out.
 
 ## Used if you put it there, not in this repository
 
