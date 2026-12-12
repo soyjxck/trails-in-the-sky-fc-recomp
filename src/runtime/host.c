@@ -23,7 +23,6 @@
 #include <string.h>
 
 #include <d3d9.h>
-#include <d3d9on12.h>
 #include <objbase.h>
 #include <psapi.h>
 #include <mmsystem.h>

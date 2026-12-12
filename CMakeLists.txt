@@ -74,7 +74,8 @@ set_source_files_properties(src/runtime/host.c src/runtime/profile.c src/runtime
                             PROPERTIES COMPILE_OPTIONS "/W3")
 target_link_libraries(trails PRIVATE user32 gdi32 kernel32 winmm ole32 dbghelp psapi dsound shell32)
 # The renderer: pcrecomp's own Direct3D 9 and D3DX on its Vulkan and Direct3D 12 backends
-# (runtime/win32hle, runtime/gfx). Fetches and builds glslang the first time.
+# (runtime/win32hle, runtime/gfx). Fetches and builds glslang, SPIRV-Cross and the
+# Vulkan headers the first time.
 include(${PCRECOMP}/cmake/pcrecomp_d3d9_native32.cmake)
 pcrecomp_d3d9_native32(trails)
 target_compile_definitions(trails PRIVATE FC_OWN_D3DX)     # src/common/hot.c: D3DX's arithmetic is pcrecomp's

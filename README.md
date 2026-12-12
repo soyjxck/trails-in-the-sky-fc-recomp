@@ -6,9 +6,9 @@ The game's own code, translated from its x86 machine code to C and built
 again, runs on each of them; the game's art, text, music and voices come
 from your copy.
 
-On Windows it is the game as you know it, with a settings menu of its own
-(no launcher needed), an exact frame rate of your choice, and a Vulkan
-renderer if you want one. On a Switch it plays docked or handheld, with the
+On Windows it is the game as you know it, drawn by the port's own Vulkan or
+Direct3D 12 renderer, with a settings menu of its own (no launcher needed)
+and an exact frame rate of your choice. On a Switch it plays docked or handheld, with the
 Joy-Con or a Pro Controller and the touch screen. Mods that come as files
 (SoraVoice's voices, the Evolution soundtrack, retranslations) work on every
 platform.
@@ -44,9 +44,11 @@ game still plays them afterwards. What the port says while it runs goes to
 `trails.log` beside it: that file is what to look at, or to send, if
 something goes wrong.
 
-If Windows says `d3dx9_43.dll` is missing, start the game once from Steam
-(which installs the DirectX it needs) or install Microsoft's DirectX
-End-User Runtime.
+It needs Windows 10 or 11 and a graphics card with a Vulkan 1.3 driver or
+Direct3D 12. Windows' own Direct3D 9, DirectX's `d3dx9` files and DXVK are
+not used. The shaders it compiles are kept in
+`%LOCALAPPDATA%\trails-fc-recomp\shaders`, so later starts compile only
+what is new; the folder can be deleted at any time.
 
 ### RecompLauncher
 
@@ -60,7 +62,8 @@ Played from the launcher, the saves and settings are kept in the launcher's
 folder for the game (`recompdata\saves\FALCOM\ED6`), not in Saved Games. To go
 on from your saves, press Open Saves Folder on the game's page and copy them
 in from `Saved Games\FALCOM\ED6`. The log is `trails.log` in the folder
-that Open Program Folder opens. In the launcher's Big Picture mode a window
+that Open Program Folder opens (on Linux, the launcher's
+`launcher-game-output.log` there). In the launcher's Big Picture mode a window
 covers the whole screen (on Windows).
 
 On Linux the launcher sets up the Linux download the same way.
@@ -99,8 +102,8 @@ its keys and firmware, as for any Switch program.
    installed by Steam for Windows under Proton).
 2. Run `./trails-portable` there.
 
-It needs SDL2, SDL2_ttf, OpenGL ES 3 (Mesa) and FFmpeg 7 (`libavformat61`)
-from your distribution; it was built and tested on Debian 13. The saves and
+It needs SDL2, SDL2_ttf, OpenGL ES 3 (Mesa), libvorbisfile and FFmpeg 7
+(`libavformat61`) from your distribution; it was built and tested on Debian 13. The saves and
 settings go in a `save` folder beside it. The keyboard, the mouse and a
 controller all work, the keys as the game's own bindings have them.
 
@@ -152,7 +155,9 @@ in `args.txt` beside `trails.nro`, on one line (`--fps 30`, `--voice-log`).
 
 [docs/building.md](docs/building.md) has how to make the port from your own
 copy of the game, for every platform, and
-[docs/bringup.md](docs/bringup.md) how it was brought up.
+[docs/bringup.md](docs/bringup.md) how it was brought up. A homebrew build
+for a jailbroken PlayStation 5 can be made from source too:
+[docs/PS5.md](docs/PS5.md).
 
 ## Legal
 
@@ -172,8 +177,9 @@ Windows, Linux and Switch programs are linked with.
 ## Credits
 
 - [pcrecomp](https://github.com/sp00nznet/pcrecomp) by sp00nznet: the
-  `lift32` lifter, the `native32` host and the `win32hle` layer that the
-  Linux and Switch builds stand on. This port's changes to it are in the
+  `lift32` lifter, the `native32` host the Windows build runs on, and the
+  `win32hle` layer that the other builds stand on and whose Direct3D 9 the
+  Windows build draws with. This port's changes to it are in the
   [soyjxck/pcrecomp](https://github.com/soyjxck/pcrecomp) fork, the
   `pcrecomp/` submodule, which also carries Steve Albrechtsen's guest
   address space for 64-bit hosts.

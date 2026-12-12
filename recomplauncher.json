@@ -22,7 +22,7 @@
   "settings": [
     {
       "id": "resolution", "label": "Resolution", "group": "Display",
-      "help": "The size of the picture: of the window, or of the screen in full screen.",
+      "help": "The size the game draws at: the window's size, or in full screen the size scaled to the screen.",
       "choices": [
         { "label": "1280x720", "set": { "Video/WidthDX9": "1280", "Video/HeightDX9": "720" } },
         { "label": "1600x900", "set": { "Video/WidthDX9": "1600", "Video/HeightDX9": "900" } },
@@ -34,7 +34,7 @@
     },
     {
       "id": "display", "label": "Display", "group": "Display",
-      "help": "A window; a window without a frame that covers the screen (Windows only); or the screen itself, at the resolution above.",
+      "help": "A window; a window without a frame that covers the screen (Windows only); or full screen. The screen's own mode is never switched: the picture is scaled to it.",
       "choices": [
         { "label": "Window", "set": { "Video/WindowMode": "1", "Recomp/Borderless": "0" } },
         { "label": "Borderless window", "set": { "Video/WindowMode": "1", "Recomp/Borderless": "1" } },
@@ -53,7 +53,7 @@
     },
     {
       "id": "aa", "label": "Anti-Aliasing", "group": "Display",
-      "help": "Smoother edges, for some of the graphics card's time.",
+      "help": "Smoother edges. Not used yet: the port's renderers do not smooth edges so far.",
       "choices": [
         { "label": "Off", "set": { "Video/FullAntiAlias": "0" } },
         { "label": "2x", "set": { "Video/FullAntiAlias": "2" } },

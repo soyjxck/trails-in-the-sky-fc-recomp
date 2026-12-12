@@ -136,7 +136,7 @@ for f in "$HLE"/*.c; do
   case "$f" in *_selftest.c) continue ;; esac
   echo "$OUT/obj/hle_$(basename "$f" .c).o $f $HOST_OPT -Wall -Wno-unused-function -Wno-unused-but-set-variable" >> "$LIST"
 done
-# the drawing interface's backends (OpenGL ES 3)
+# the drawing interface's backends (OpenGL ES 3, Vulkan where enabled; Direct3D 12's file is empty here)
 for f in "$GFX"/*.c; do
   echo "$OUT/obj/gfx_$(basename "$f" .c).o $f $HOST_OPT -Wall -Wno-unused-function" >> "$LIST"
 done

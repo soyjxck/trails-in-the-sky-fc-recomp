@@ -67,7 +67,7 @@ static const Choice k_shadows[] = { { "Off", 0 }, { "Simple", 1 }, { "Full", 2 }
 #define FC_WINDOW_MODE 0x007A859Au      /* byte: WindowMode, 1 a window */
 static const Row k_screen[] = {
     { "Vertical sync", L"Video", L"WaitVSync", 0x007A859B, 1, CHOICES(k_off_on), "Wait for the screen before showing each frame: no tearing." },
-    { "Anti-aliasing", L"Video", L"FullAntiAlias", 0x007A8598, 1, CHOICES(k_samples), "Smoother edges, for some of the graphics card's time." },
+    { "Anti-aliasing", L"Video", L"FullAntiAlias", 0x007A8598, 1, CHOICES(k_samples), "Smoother edges. Not used yet: the port's renderers do not smooth edges so far." },
     { "Keep the picture's shape", L"Video", L"KeepAspect", 0x007A8118, 1, CHOICES(k_off_on), "Bars at the sides rather than a stretched picture." },
 };
 static const Row k_quality[] = {
