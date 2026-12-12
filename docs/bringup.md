@@ -1446,7 +1446,7 @@ Checked from a new folder as the launcher starts the program (its arguments,
 `RECOMPLAUNCHER_*`, output to a file): on Windows every row above now runs;
 on Linux (headless) a new folder, 2560x1440 alone and a Windows PC's
 `config.ini` do. A `config.ini` written as the launcher's INI code writes it
-(`profile.rs`, ported line for line: LF line ends, keys added in the order
+(RecompLauncher's `profile.rs`, ported line for line: LF line ends, keys added in the order
 picked) is read: 1600 by 900, anti-aliasing 2x, 60 frames a second, the
 mouse off, the logo skipped; and read back, each setting shows what was
 picked.
@@ -1489,3 +1489,12 @@ Checked unattended from an empty Saved Games folder: the logo movie, the
 title, the settings menu over it (`TRAILS_MENU_GRAB`) and a scripted new
 game into the first rooms all draw as on Linux, at the 120 frames a second
 limit, the main thread at about 1.5 to 2 ms a frame.
+
+Direct3D 12 is pcrecomp's own backend as well (`runtime/gfx/gfx_d3d12.c`):
+the same GLSL the Vulkan backend takes goes through glslang to SPIR-V,
+SPIRV-Cross to HLSL and the system's `d3dcompiler_47.dll` to DXBC, kept in
+the shader folder under `%LOCALAPPDATA%\trails-fc-recomp` so a second run
+compiles nothing it has seen. The same runs draw the same pictures as on
+Vulkan (the rooms within one step a channel, the fire's flames aside), with
+the debug layer silent, at the same frame rate; the main thread spends about
+0.1 ms a frame more, inside the driver's Present.
