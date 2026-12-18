@@ -12,6 +12,11 @@
       "check": { "file": "ed6_win_DX9.exe" }
     }
   ],
+  "prepare": {
+    "program": ["trails.exe", "trails-portable"],
+    "args": ["--check-game={input:game}"],
+    "label": "Checking the Steam build"
+  },
   "start": {
     "program": ["trails.exe", "trails-portable"],
     "args": ["--game={input:game}", "--savedir={data}/saves"]
@@ -50,17 +55,6 @@
         { "label": "Off", "set": { "Video/WaitVSync": "0" } }
       ],
       "defaults": { "Video/WaitVSync": "1" }
-    },
-    {
-      "id": "aa", "label": "Anti-Aliasing", "group": "Display",
-      "help": "Smoother edges. Not used yet: the port's renderers do not smooth edges so far.",
-      "choices": [
-        { "label": "Off", "set": { "Video/FullAntiAlias": "0" } },
-        { "label": "2x", "set": { "Video/FullAntiAlias": "2" } },
-        { "label": "4x", "set": { "Video/FullAntiAlias": "4" } },
-        { "label": "8x", "set": { "Video/FullAntiAlias": "8" } }
-      ],
-      "defaults": { "Video/FullAntiAlias": "0" }
     },
     {
       "id": "aspect", "label": "Keep the Picture's Shape", "group": "Display",
@@ -181,13 +175,14 @@
     },
     {
       "id": "program", "label": "Open Program Folder",
-      "help": "trails.log there is the last run's log.",
+      "help": "The last run's log is trails.log on Windows or launcher-game-output.log on Linux.",
       "open": "logs"
     }
   ],
   "exit_codes": {
     "6": "There is no ed6_win_DX9.exe in the game folder that was picked. Pick your Trails in the Sky FC folder again on the game's page.",
-    "7": "Your ed6_win_DX9.exe is another build than the one the port is made for, the Steam release of 2022-09-22. Update the game in Steam, then press Play again."
+    "7": "Update Trails in the Sky FC and verify its files in Steam. The 2022-09-22 build is required.",
+    "8": "Cannot use the saves folder. Check that the launcher data folder is writable and its path is short enough, then press Play again."
   },
   "looks": {
     "allowed": false,

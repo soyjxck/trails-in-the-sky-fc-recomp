@@ -92,6 +92,15 @@ Switches for tests, besides the options:
 | `HLE_NO_CHDIR=1` | the portable program is refused `chdir`, as a PlayStation 5 title is, and keeps the game's folder in win32hle instead |
 | `HLE_D3D9_RENDERER`, `HLE_D3D9_TRACE`, `GFX_D3D12_DEBUG=1`... | pcrecomp's own (`pcrecomp/runtime/win32hle/README.md`) |
 
+## Checking a RecompLauncher download
+
+Extract the archive into an empty folder on its target system, then run
+`python tests/launcher.py "path to extracted folder" "path to Steam game folder"`.
+This uses the packaged manifest's setup and launch arguments. It checks a
+valid copy, missing and truncated executables, and a blocked save path.
+For a manual check, add the extracted folder in RecompLauncher's Developer
+tools, pick the Steam folder in Easy Setup and press Play.
+
 ## Linux, the Switch and the PlayStation 5
 
 The same lifted C builds for each, from a Linux shell, once the lift above

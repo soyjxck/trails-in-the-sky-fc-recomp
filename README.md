@@ -55,8 +55,10 @@ what is new; the folder can be deleted at any time.
 [RecompLauncher](https://recomplauncher.com) can install the port and keep
 it up to date. When it asks for your copy, pick the game's folder from Steam,
 the one with `ed6_win_DX9.exe` in it: the port plays from there and changes
-nothing in it. The settings menu's settings are on the game's page in the
-launcher too.
+nothing in it. Easy Setup checks the executable before the first launch.
+If it reports the wrong build, update the game in Steam, then use **Properties
+→ Installed Files → Verify integrity of game files** and select the folder again.
+You can change display and game settings on the game's page in the launcher.
 
 Played from the launcher, the saves and settings are kept in the launcher's
 folder for the game (`recompdata\saves\FALCOM\ED6`), not in Saved Games. To go
@@ -102,8 +104,15 @@ its keys and firmware, as for any Switch program.
    installed by Steam for Windows under Proton).
 2. Run `./trails-portable` there.
 
-It needs SDL2, SDL2_ttf, OpenGL ES 3 (Mesa), libvorbisfile and FFmpeg 7
-(`libavformat61`) from your distribution; it was built and tested on Debian 13. The saves and
+The x86-64 download needs glibc 2.38 or newer, SDL2, SDL2_ttf, OpenGL ES 3
+(Mesa), the Vulkan loader, libvorbisfile and FFmpeg 7. On Debian 13, install
+the runtime libraries with:
+
+```
+sudo apt install libsdl2-2.0-0 libsdl2-ttf-2.0-0 libgles2 libegl1 libvulkan1 libvorbisfile3 libavformat61 libswscale8 libswresample5
+```
+
+For a manual install, the saves and
 settings go in a `save` folder beside it. The keyboard, the mouse and a
 controller all work, the keys as the game's own bindings have them.
 

@@ -157,7 +157,7 @@ fi
 # days later.) Other flags are not noticed: a build with another OPT wants a
 # folder of its own.
 DEPS_GEN="$ROOT/pcrecomp/runtime/recomp32 $GEN"
-DEPS_HOST="$DEPS_GEN $HLE $GFX $ROOT/pcrecomp/runtime/native32 $ROOT/src/portable $ROOT/src/mods"
+DEPS_HOST="$DEPS_GEN $HLE $GFX $ROOT/pcrecomp/runtime/native32 $ROOT/src/portable $ROOT/src/mods $ROOT/src/common"
 export CC CFLAGS INC DEFS DEPS_GEN DEPS_HOST
 
 # xargs runs the compilers in parallel; sh -c gets one source line each.
