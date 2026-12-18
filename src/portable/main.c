@@ -50,7 +50,7 @@
 void eh32_standalone_init(void);              /* pcrecomp runtime/native32/eh32.c, EH32_STANDALONE */
 #include <strings.h>
 
-#define FC_GAME_EXE "ed6_win_DX9.exe"
+#include "../common/game_check.h"
 
 /* On the Switch the game's folder is on the SD card and there is no console
  * to write to: what a run says goes to a file beside it, ending with a line
@@ -1078,6 +1078,7 @@ static void usage(void) {
         "  the game's folder is the working directory; with no path, the game is looked for there and\n"
         "  then beside this program. On the Switch and the PS5 the options are read from args.txt beside it.\n"
         "  --game and --saves (--savedir) also take their value after =: --game=DIR.\n"
+        "  --check-game=DIR     check the Steam build and exit (RecompLauncher setup)\n"
         "  --game DIR           the game's folder, which becomes the working directory\n"
         "  --saves DIR          the game's Saved Games folder (default: save); also --savedir\n"
         "  --fps N              frames a second (0 = no limit); also the game's Frame Rate option\n"
@@ -1207,6 +1208,10 @@ static int fc_main(int argc, char** argv) {
     const char* mods = NULL;
     int list_only = 0, voice_log = 0, perf_detail = 0;
     const char* profile = NULL;
+#ifndef FC_CONSOLE
+    if (argc == 2 && !strncmp(argv[1], "--check-game=", 13))
+        return fc_prepare(argv[1] + 13, 4096);
+#endif
 #ifdef FC_CONSOLE
     static char text[2048];
     static char* words[64];
@@ -1281,18 +1286,18 @@ static int fc_main(int argc, char** argv) {
      * game's exe there, and the folder the working directory. A Saved Games
      * folder named from where the program was started stays there. */
     if (game && !exe) {
-        static char dir[1024], path[1100], kept[1100];
-        struct stat st;
-        if (saves_given && saves[0] != '/' && getcwd(dir, sizeof dir)) {
-            snprintf(kept, sizeof kept, "%s/%s", dir, saves);
+        static char dir[4096], path[4096], kept[600];
+        if (saves_given && saves[0] != '/') {
+            if (!*saves || !getcwd(dir, sizeof dir)) return 8;
+            int n = snprintf(kept, sizeof kept, "%s/%s", dir, saves);
+            if (n < 0 || (size_t)n >= sizeof kept) return 8;
             saves = kept;
         }
-        if (!realpath(game, dir)) snprintf(dir, sizeof dir, "%s", game);
-        snprintf(path, sizeof path, "%s/" FC_GAME_EXE, dir);
-        if (stat(path, &st) != 0) {
-            fprintf(stderr, "no %s: --game wants the game's folder, the one with " FC_GAME_EXE " in it\n", path);
-            return 6;
-        }
+        if (!realpath(game, dir)) return 6;
+        int n = snprintf(path, sizeof path, "%s/" FC_GAME_EXE, dir);
+        if (n < 0 || (size_t)n >= sizeof path) return 6;
+        int check = fc_check_game(path);
+        if (check) return check;
         if (hle_chdir(dir) != 0) {
             fprintf(stderr, "cannot enter %s: %s\n", dir, strerror(errno));
             return 6;
@@ -1309,6 +1314,10 @@ static int fc_main(int argc, char** argv) {
         char* cut = n > 0 ? (own[n] = 0, strrchr(own, '/')) : NULL;
         if (stat(FC_GAME_EXE, &st) == 0) exe = FC_GAME_EXE;
         else if (cut && (*cut = 0, chdir(own) == 0) && stat(FC_GAME_EXE, &st) == 0) exe = FC_GAME_EXE;
+        if (exe) {
+            int check = fc_check_game(exe);
+            if (check) return check;
+        }
     }
     /* HLE_NO_CHDIR=1 tries the consoles' way on a desktop: a PlayStation 5
      * title is refused chdir, and win32hle keeps the working directory
@@ -1364,7 +1373,19 @@ static int fc_main(int argc, char** argv) {
         usage();
         return 1;
     }
+#ifdef FC_CONSOLE
     mkdir(saves, 0755);
+#else
+    /* Leave room for the guest drive prefix in win32_wide.c's g_saves. */
+    if (saves_given && strlen(saves) + 3 > 600) return 8;
+    if (mkdir(saves, 0755) && saves_given) {
+        struct stat st;
+        if (stat(saves, &st) || !S_ISDIR(st.st_mode) || access(saves, W_OK | X_OK)) {
+            fprintf(stderr, "Cannot use Saved Games folder: %s\n", saves);
+            return 8;
+        }
+    }
+#endif
     fc_set_saves_folder(saves);
 #ifndef FC_CONSOLE
     settings_screen(saves);

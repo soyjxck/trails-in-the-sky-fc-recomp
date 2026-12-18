@@ -40,8 +40,8 @@
 extern const uint32_t fc_entry_va;    /* recomp_dispatch.c */
 
 #define FC_IMAGE_BASE 0x00400000u
-#define FC_EXE_STAMP 0x632CA5C5u      /* ed6_win_DX9.exe's PE timestamp: the build lifted (run_lift.py) */
-#define FC_EXE "ed6_win_DX9.exe"
+#include "../common/game_check.h"
+#define FC_EXE FC_GAME_EXE
 #define FC_GAME_ACTIVE 0x00557E5Fu    /* byte: the game's clock runs only while its window is the active one */
 
 static DWORD g_watchdog_s;
@@ -1714,6 +1714,8 @@ int main(int argc, char** argv) {
     /* Unbuffered: the log is the evidence, and ExitProcess flushes nothing
      * with the C runtime linked in (/MT). */
     setvbuf(stderr, NULL, _IONBF, 0);
+    if (argc == 2 && !strncmp(argv[1], "--check-game=", 13))
+        return fc_prepare(argv[1] + 13, MAX_PATH);
     own_console_to_log();
     {   /* Real pixels. Without this Windows gives a program a smaller pretend screen on a scaled desktop (a
          * 3840 by 2160 one at 125% is 3072 by 1728 to it) and stretches its window: a blurred picture, and no
@@ -1760,7 +1762,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--slow-calls") && i + 1 < argc) native32_slow_ms = strtoul(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--callbacks")) native32_trace_callbacks = 1;
         else {
-            printf("usage: trails [--dry-run] [--game[=]DIR] [--savedir[=]DIR] [--unattended] [--active] [--silent]\n"
+            printf("usage: trails --check-game=DIR\n"
+                   "       trails [--dry-run] [--game[=]DIR] [--savedir[=]DIR] [--unattended] [--active] [--silent]\n"
                    "              [--renderer vulkan|d3d12|d3d9] [--mods DIR] [--voice-log]\n"
                    "              [--fps N (0 = no limit; default 120)] [--original-limiter]\n"
                    "              [--shots DIR] [--shot-every N] [--script FILE] [--watchdog S]\n"
@@ -1787,25 +1790,11 @@ int main(int argc, char** argv) {
         game = dir_exists("Trails in the Sky FC") ? "Trails in the Sky FC"
              : GetFileAttributesA(exe_full) != INVALID_FILE_ATTRIBUTES ? own : beside;
     }
-    GetFullPathNameA(game, MAX_PATH, game_full, NULL);
-    _snprintf(exe_full, sizeof exe_full - 1, "%s\\" FC_EXE, game_full);
-    exe_full[sizeof exe_full - 1] = 0;
-
-    {   /* The lifted C is one build's: another crashes in game. Each of the two ways the copy can be wrong
-         * has an exit code of its own (6, 7), which RecompLauncher puts into words (recomplauncher.json). */
-        uint8_t head[4096] = { 0 };
-        FILE* f = fopen(exe_full, "rb");
-        if (!f) { fprintf(stderr, "no %s: pass --game <the game's folder>\n", exe_full); return 6; }
-        fread(head, 1, sizeof head, f);
-        fclose(f);
-        uint32_t nt = *(const uint32_t*)(head + 0x3C);
-        uint32_t stamp = nt < sizeof head - 12 ? *(const uint32_t*)(head + nt + 8) : 0;
-        if (stamp != FC_EXE_STAMP) {
-            fprintf(stderr, "%s is not the build this host was lifted from (PE timestamp 0x%08X, "
-                    "wanted 0x%08X): the Steam release of 2022-09-22.\n", exe_full, stamp, FC_EXE_STAMP);
-            return 7;
-        }
-    }
+    DWORD len = GetFullPathNameA(game, MAX_PATH, game_full, NULL);
+    if (!len || len > MAX_PATH - sizeof("\\" FC_EXE)) return 6;
+    sprintf_s(exe_full, sizeof exe_full, "%s\\" FC_EXE, game_full);
+    int check = fc_check_game(exe_full);
+    if (check) return check;
     /* From here on this is the second process, with the image's range held
      * for it; the first one waits and exits with its exit code. */
     if (!native32_hold_image(exe_full, FC_IMAGE_BASE))
@@ -1818,9 +1807,17 @@ int main(int argc, char** argv) {
                         sizeof g_guest_cmdline_w / sizeof g_guest_cmdline_w[0]);
     if (savedir) {
         char full[MAX_PATH];
-        GetFullPathNameA(savedir, MAX_PATH, full, NULL);
-        CreateDirectoryA(full, NULL);
-        MultiByteToWideChar(CP_ACP, 0, full, -1, g_savedir, MAX_PATH);
+        DWORD size = GetFullPathNameA(savedir, MAX_PATH, full, NULL);
+        if (!*savedir || !size || size > MAX_PATH - sizeof("\\FALCOM\\ED6\\config.ini") ||
+            !MultiByteToWideChar(CP_ACP, 0, full, -1, g_savedir, MAX_PATH)) {
+            fprintf(stderr, "Invalid or too long Saved Games path: %s\n", savedir);
+            return 8;
+        }
+        SHCreateDirectoryExW(NULL, g_savedir, NULL);
+        if (!dir_exists(full)) {
+            fprintf(stderr, "Cannot create Saved Games folder: %s\n", full);
+            return 8;
+        }
     }
     if (g_shots[0]) CreateDirectoryA(g_shots, NULL);
     if (script && load_script(script)) return 1;
