@@ -13,13 +13,17 @@ Joy-Con or a Pro Controller and the touch screen. Mods that come as files
 (SoraVoice's voices, the Evolution soundtrack, retranslations) work on every
 platform.
 
+<p align="center">
+  <a href="https://ko-fi.com/soyjack"><img src=".github/buttons/kofi.svg" height="42" alt="Support on Ko-fi"></a>
+  &nbsp;
+  <a href="https://buymeacoffee.com/soyjack"><img src=".github/buttons/coffee.svg" height="42" alt="Buy Me a Coffee"></a>
+</p>
+
 ![The title screen](docs/images/title.jpg)
 
 ![Estelle in the opening scene](docs/images/opening.jpg)
 
 ![Grancel's streets](docs/images/grancel.jpg)
-
-If this helped you, consider [buying me a coffee](https://ko-fi.com/soyjack)
 
 ## Installing
 
