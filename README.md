@@ -15,9 +15,23 @@
 
 </div>
 
+<!-- platform-downloads -->
 <p align="center">
-  <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases"><img src=".github/buttons/download.svg" height="42" alt="Download"></a>
+  <strong>Downloads</strong> &nbsp; <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases/tag/v0.2.1-alpha">v0.2.1-alpha</a> &nbsp; · &nbsp; <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases">All releases</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases/download/v0.2.1-alpha/trails-fc-recomp-0.2.1-alpha-windows.zip"><img src=".github/buttons/download.svg" height="42" alt="Download for Windows x64"></a>
   &nbsp;
+  <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases/download/v0.2.1-alpha/trails-fc-recomp-0.2.1-alpha-linux-x86_64.tar.gz"><img src=".github/buttons/download-linux.svg" height="42" alt="Download for Linux x86-64"></a>
+  &nbsp;
+  <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases/download/v0.2.1-alpha/trails-fc-recomp-0.2.1-alpha-switch.zip"><img src=".github/buttons/download-switch.svg" height="42" alt="Download for Nintendo Switch homebrew"></a>
+  &nbsp;
+  <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases/download/v0.2.1-alpha/trails-fc-recomp-0.2.1-alpha-ps5.zip"><img src=".github/buttons/download-ps5.svg" height="42" alt="Download for PS5 homebrew (experimental)"></a>
+</p>
+<!-- /platform-downloads -->
+
+<p align="center">
   <a href="https://ko-fi.com/soyjack"><img src=".github/buttons/kofi.svg" height="42" alt="Support on Ko-fi"></a>
   &nbsp;
   <a href="https://buymeacoffee.com/soyjack"><img src=".github/buttons/coffee.svg" height="42" alt="Buy Me a Coffee"></a>
