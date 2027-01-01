@@ -15,6 +15,14 @@
 
 </div>
 
+<p align="center">
+  <a href="https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases"><img src=".github/buttons/download.svg" height="42" alt="Download"></a>
+  &nbsp;
+  <a href="https://ko-fi.com/soyjack"><img src=".github/buttons/kofi.svg" height="42" alt="Support on Ko-fi"></a>
+  &nbsp;
+  <a href="https://buymeacoffee.com/soyjack"><img src=".github/buttons/coffee.svg" height="42" alt="Buy Me a Coffee"></a>
+</p>
+
 A native port of *The Legend of Heroes: Trails in the Sky* (the first
 chapter, Steam's PC release) for Windows, the Nintendo Switch and Linux.
 The game's own code, translated from its x86 machine code to C and built
@@ -27,12 +35,6 @@ and an exact frame rate of your choice. On a Switch it plays docked or handheld,
 Joy-Con or a Pro Controller and the touch screen. Mods that come as files
 (SoraVoice's voices, the Evolution soundtrack, retranslations) work on every
 platform.
-
-<p align="center">
-  <a href="https://ko-fi.com/soyjack"><img src=".github/buttons/kofi.svg" height="42" alt="Support on Ko-fi"></a>
-  &nbsp;
-  <a href="https://buymeacoffee.com/soyjack"><img src=".github/buttons/coffee.svg" height="42" alt="Buy Me a Coffee"></a>
-</p>
 
 ![The title screen](docs/images/title.jpg)
 
