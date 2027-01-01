@@ -1,4 +1,19 @@
-# Trails in the Sky FC Recompiled & Switch Port
+<p align="center"><img src=".github/project-header.svg" width="100%" alt="Trails in the Sky FC — Recompiled &amp; Switch Port"></p>
+
+<div align="center">
+
+[![Latest version](https://img.shields.io/github/v/release/soyjxck/trails-in-the-sky-fc-recomp?include_prereleases&sort=date&label=version&color=3875bf&labelColor=282C34)](https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases)
+[![Total release asset downloads](https://img.shields.io/github/downloads/soyjxck/trails-in-the-sky-fc-recomp/total?label=downloads&color=2278c4&labelColor=282C34)](https://github.com/soyjxck/trails-in-the-sky-fc-recomp/releases)
+[![GitHub stars](https://img.shields.io/github/stars/soyjxck/trails-in-the-sky-fc-recomp?style=flat&label=stars&color=e7ac3b&labelColor=282C34)](https://github.com/soyjxck/trails-in-the-sky-fc-recomp/stargazers)
+[![Open issues](https://img.shields.io/github/issues/soyjxck/trails-in-the-sky-fc-recomp?label=issues&color=8658bb&labelColor=282C34)](https://github.com/soyjxck/trails-in-the-sky-fc-recomp/issues)
+[![license MIT](https://img.shields.io/badge/license-MIT-298168?labelColor=282C34)](LICENSE)
+
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D6?labelColor=282C34)](#windows)
+[![Linux x86-64](https://img.shields.io/badge/Linux-x86--64-915c18?labelColor=282C34)](#linux)
+[![Nintendo Switch](https://img.shields.io/badge/Nintendo-Switch-bf3645?labelColor=282C34)](#installing)
+[![PS5 homebrew](https://img.shields.io/badge/PS5-homebrew-245497?labelColor=282C34)](docs/PS5.md)
+
+</div>
 
 A native port of *The Legend of Heroes: Trails in the Sky* (the first
 chapter, Steam's PC release) for Windows, the Nintendo Switch and Linux.
