@@ -1,4 +1,4 @@
-<p align="center"><img src=".github/project-header.svg" width="100%" alt="Trails in the Sky FC — Recompiled &amp; Switch Port"></p>
+<p align="center"><img src=".github/project-header.svg" width="100%" alt="Trails in the Sky FC — Static Recompilation &amp; Switch Port"></p>
 
 <div align="center">
 
